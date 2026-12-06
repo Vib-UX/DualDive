@@ -1,0 +1,19 @@
+{
+  "name": "dualdive",
+  "private": true,
+  "version": "0.1.0",
+  "description": "dual dive. p2p battle arena during the agent wait over fiber network. winner takes the prompt cost.",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "start": "node relay/dist/index.js",
+    "dev:relay": "pnpm --filter @dualdive/relay dev",
+    "dev:web": "python3 -m http.server 5173 --directory web",
+    "dev:core": "pnpm --filter @dualdive/core build --watch",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.15.1"
+}
