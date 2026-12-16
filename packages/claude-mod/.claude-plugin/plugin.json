@@ -1,0 +1,38 @@
+{
+  "name": "dualdive",
+  "displayName": "DualDive",
+  "version": "0.1.1",
+  "description": "dual dive. p2p battle arena during the agent wait over fiber network. winner takes the prompt cost.",
+  "license": "MIT",
+  "homepage": "https://github.com/Vib-UX/DualDive",
+  "repository": "https://github.com/Vib-UX/DualDive",
+  "author": {
+    "name": "DualDive"
+  },
+  "userConfig": {
+    "display_name": {
+      "type": "string",
+      "title": "Display name",
+      "description": "How other players see you in the lobby",
+      "default": "claude"
+    },
+    "relay_url": {
+      "type": "string",
+      "title": "Relay WebSocket URL",
+      "description": "WebSocket URL of the DualDive relay. Read when the MCP process starts.",
+      "default": "wss://connectrelay-production.up.railway.app/ws"
+    },
+    "columns": {
+      "type": "number",
+      "title": "Pane width",
+      "description": "Columns asked for the docked pane, from 30 to 100",
+      "default": 60
+    },
+    "pieces": {
+      "type": "string",
+      "title": "Pieces",
+      "description": "unicode glyphs, or letters for K Q R B N P",
+      "default": "unicode"
+    }
+  }
+}

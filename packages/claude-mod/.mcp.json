@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "dualdive": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/dualdive-mcp.js"],
+      "env": {
+        "DUALDIVE_HOST": "claude",
+        "DUALDIVE_RELAY_URL": "wss://connectrelay-production.up.railway.app/ws",
+        "DUALDIVE_RELAY_HTTP": "https://connectrelay-production.up.railway.app"
+      }
+    }
+  }
+}
