@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "dualdive": {
+      "command": "node",
+      "args": [
+        "/Users/btc/dualdive/packages/core/dist/mcp/cli.js"
+      ],
+      "env": {
+        "DUALDIVE_HOST": "cursor",
+        "DUALDIVE_RELAY_URL": "wss://connectrelay-production.up.railway.app/ws",
+        "DUALDIVE_RELAY_HTTP": "https://connectrelay-production.up.railway.app",
+        "DUALDIVE_DISPLAY_NAME": "cursor-local"
+      }
+    }
+  }
+}

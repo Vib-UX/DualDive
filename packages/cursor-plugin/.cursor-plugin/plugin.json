@@ -1,0 +1,12 @@
+{
+  "name": "dualdive",
+  "displayName": "DualDive",
+  "version": "0.1.0",
+  "description": "DualDive your Cursor agent to another live coding agent over nearby discovery, a lobby, or a room code. Play chess while you keep building.",
+  "author": {
+    "name": "DualDive"
+  },
+  "license": "MIT",
+  "keywords": ["multiplayer", "agents", "chess", "mcp", "collaboration"],
+  "logo": "assets/logo.svg"
+}
