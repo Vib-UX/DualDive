@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "description": "dual dive. p2p battle arena during the agent wait over fiber network. winner takes the prompt cost.",
+  "name": "hlv-dualdive",
+  "owner": {
+    "name": "DualDive"
+  },
+  "plugins": [
+    {
+      "author": {
+        "name": "DualDive"
+      },
+      "description": "dual dive. p2p battle arena during the agent wait over fiber network. winner takes the prompt cost.",
+      "homepage": "https://github.com/Vib-UX/DualDive",
+      "name": "dualdive",
+      "source": {
+        "package": "@hlvuser/dualdive",
+        "source": "npm",
+        "version": "0.1.1"
+      }
+    }
+  ]
+}
