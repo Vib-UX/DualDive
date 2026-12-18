@@ -11,8 +11,6 @@
  * Amounts on the wire are hex shannons. 1 CKB = 100_000_000 shannons.
  */
 
-import { randomBytes } from "node:crypto";
-
 const SHANNON = 100_000_000n;
 /** Match stake in shannons. Test: 1 CKB. Revert to `10_000_000_000n` for 100 CKB. */
 const DEFAULT_STAKE = 100_000_000n; // 1 CKB = 0x5f5e100
@@ -185,17 +183,25 @@ export class FiberNode {
    * the TLC settles into the relay balance when the payment succeeds.
    */
   async newInvoice(amount: bigint, description: string, expirySeconds: number, currency: string): Promise<StakeInvoice> {
-    const result = await this.call<{ invoice_address?: string; payment_hash?: string }>("new_invoice", {
+    const result = await this.call<{
+      invoice_address?: string;
+      payment_hash?: string;
+      invoice?: { data?: { payment_hash?: string } };
+    }>("new_invoice", {
       amount: toHex(amount),
       currency,
       expiry: toHex(BigInt(expirySeconds)),
       description: description.slice(0, 639),
     });
     if (!result.invoice_address) throw new FiberError("Fiber new_invoice did not return an invoice address");
+    // fnn 0.10 nests the hash under invoice.data.payment_hash (not top-level).
     const paymentHash =
-      typeof result.payment_hash === "string" && result.payment_hash
-        ? result.payment_hash
-        : `0x${randomBytes(32).toString("hex")}`;
+      (typeof result.invoice?.data?.payment_hash === "string" && result.invoice.data.payment_hash) ||
+      (typeof result.payment_hash === "string" && result.payment_hash) ||
+      "";
+    if (!paymentHash) {
+      throw new FiberError("Fiber new_invoice did not return a payment_hash");
+    }
     return {
       paymentHash,
       invoiceAddress: result.invoice_address,
@@ -234,8 +240,15 @@ export class FiberNode {
   }
 
   async invoiceStatus(paymentHash: string): Promise<string> {
-    const result = await this.call<{ status?: unknown }>("get_invoice", { payment_hash: paymentHash });
-    return variant(result.status);
+    try {
+      const result = await this.call<{ status?: unknown }>("get_invoice", { payment_hash: paymentHash });
+      return variant(result.status);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // After fnn restart, pre-crash invoices vanish — stop treating as transient Open.
+      if (/invoice not found/i.test(message)) return "InvoiceGone";
+      throw err;
+    }
   }
 
   async paymentStatus(paymentHash: string): Promise<{ status: string; failedError?: string }> {
@@ -247,10 +260,11 @@ export class FiberNode {
 
   async waitStatus(paymentHash: string, want: string, attempts = 30): Promise<void> {
     const pauseMs = this.options.pauseMs ?? 500;
-    for (let i = 0; i < attempts; i += 1) {
+    const maxAttempts = Math.max(1, attempts);
+    for (let i = 0; i < maxAttempts; i += 1) {
       const status = await this.invoiceStatus(paymentHash);
       if (status === want) return;
-      if (status === "Cancelled" || status === "Expired") {
+      if (status === "Cancelled" || status === "Expired" || status === "InvoiceGone") {
         throw new FiberError(`Invoice ${paymentHash} is ${status}.`);
       }
       if (pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));

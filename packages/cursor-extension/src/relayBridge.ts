@@ -156,6 +156,9 @@ export class RelayBridge {
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private connecting = false;
+  /** Last stake_invoice address opened in the battle terminal (dedupe after fnn restart). */
+  private lastStakeInvoiceAddress = "";
+  private lastStakeInvoiceAt = 0;
 
   constructor(
     private relayUrl: string,
@@ -163,6 +166,12 @@ export class RelayBridge {
     instanceId: string,
   ) {
     this.me = loadIdentity(displayName, instanceId);
+  }
+
+  /** Drop cached stake invoice so a fresh match can reopen the battle terminal. */
+  clearStaleStakeInvoice(): void {
+    this.lastStakeInvoiceAddress = "";
+    this.lastStakeInvoiceAt = 0;
   }
 
   get state(): UiState {
@@ -353,9 +362,22 @@ export class RelayBridge {
         break;
       case "stake_invoice": {
         // Match lock: open the battle terminal so the local WASM node pays this invoice.
+        // Dedupe: do not reopen the same invoice in a tight loop after fnn restart /
+        // "invoice not found" (stale hash from a crashed session).
+        const invoice = String(msg.invoiceAddress || "").trim();
+        const now = Date.now();
+        if (
+          invoice &&
+          invoice === this.lastStakeInvoiceAddress &&
+          now - this.lastStakeInvoiceAt < 60_000
+        ) {
+          break;
+        }
+        this.lastStakeInvoiceAddress = invoice;
+        this.lastStakeInvoiceAt = now;
         const params = new URLSearchParams({
           autostake: "1",
-          invoice: msg.invoiceAddress,
+          invoice,
         });
         void Promise.all([import("./battleMatch"), import("./demoServer")])
           .then(([{ openBattleTerminalInIde }, { ensureDemoServer }]) =>

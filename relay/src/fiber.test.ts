@@ -77,7 +77,12 @@ function mockRelay(failPay: "a" | "b" | null = null) {
         status: "Open",
         description: String(params?.description ?? ""),
       });
-      return { invoice_address: address, payment_hash: paymentHash };
+      // Mirror fnn 0.10: payment_hash is nested under invoice.data (and top-level for older mocks).
+      return {
+        invoice_address: address,
+        payment_hash: paymentHash,
+        invoice: { data: { payment_hash: paymentHash } },
+      };
     }
     if (method === "send_payment") {
       if (params?.keysend) {

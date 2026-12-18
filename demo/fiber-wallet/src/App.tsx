@@ -185,10 +185,12 @@ export function App() {
             await refreshBalances(session.fiber, session.pubkey);
           } catch (error) {
             if (alive) {
-              setLogText(
-                (prev) =>
-                  `${prev}\nAutostake failed: ${error instanceof Error ? error.message : String(error)}`,
-              );
+              const message = error instanceof Error ? error.message : String(error);
+              // Stale invoice after fnn restart — strip query so reload does not retry forever.
+              if (/invoice not found/i.test(message)) {
+                window.history.replaceState({}, "", window.location.pathname || "/");
+              }
+              setLogText((prev) => `${prev}\nAutostake failed: ${message}`);
             }
           }
         } else {

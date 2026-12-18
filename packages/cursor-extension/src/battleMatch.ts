@@ -80,14 +80,21 @@ async function stakePlayerToRelay(): Promise<{
   await openBattleTerminalInIde(url);
 
   const paid = await waitStakeInvoicePaid(invoice.paymentHash, 45_000);
-  if (paid !== "Paid") {
-    throw new Error(`Stake invoice ${paid} (player must pay the relay over the channel)`);
+  if (paid === "Paid") {
+    return {
+      paymentHash: invoice.paymentHash,
+      status: "Success",
+      invoiceAddress: invoice.invoiceAddress,
+    };
   }
-  return {
-    paymentHash: invoice.paymentHash,
-    status: "Success",
-    invoiceAddress: invoice.invoiceAddress,
-  };
+  // Invoice wiped after fnn restart (or already consumed). Do not keep reopening
+  // the same autostake URL — treat as deferred rather than infinite retry.
+  if (paid === "InvoiceGone") {
+    throw new Error(
+      "Stake invoice gone on the relay (node restart or already settled) — refresh the lobby and retry once",
+    );
+  }
+  throw new Error(`Stake invoice ${paid} (player must pay the relay over the channel)`);
 }
 
 /**

@@ -1268,6 +1268,14 @@ export class RelayStore {
         const second = this.byId.get(secondId);
         if (first) this.sendBank(first);
         if (second) this.sendBank(second);
+      })
+      .catch((err) => {
+        // Drop in-memory hold for vanished invoices (fnn restart → "invoice not found").
+        this.holds.delete(betId);
+        const message = err instanceof Error ? err.message : String(err);
+        this.notes.set(firstId, `Stake lock failed: ${message}`);
+        this.notes.set(secondId, `Stake lock failed: ${message}`);
+        throw err;
       });
   }
 

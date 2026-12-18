@@ -18,13 +18,47 @@ export type StakeInvoice = {
 function invoiceStatusName(status: unknown): string {
   if (typeof status === "string") return status;
   if (status && typeof status === "object") {
-    if ("type" in status && typeof (status as { type: unknown }).type === "string") {
-      return (status as { type: string }).type;
-    }
-    const keys = Object.keys(status as object);
-    return keys[0] ?? "";
+    const obj = status as Record<string, unknown>;
+    // fnn 0.10 uses { state_name: "Paid" } — never treat the key name as the value.
+    if (typeof obj.state_name === "string" && obj.state_name) return obj.state_name;
+    if (typeof obj.type === "string" && obj.type) return obj.type;
+    if (typeof obj.status === "string" && obj.status) return obj.status;
   }
   return "";
+}
+
+function isInvoiceNotFound(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /invoice not found/i.test(message);
+}
+
+/** True when relay list_payments already shows this hash as Success. */
+async function paymentSucceeded(paymentHash: string): Promise<boolean> {
+  const want = paymentHash.trim().toLowerCase();
+  try {
+    const listed = await fiberRpc<{
+      payments?: Array<{ payment_hash?: string; status?: unknown }>;
+    }>("list_payments", [{}]);
+    return (listed.payments ?? []).some((row) => {
+      const hash = String(row.payment_hash || "").toLowerCase();
+      if (hash !== want) return false;
+      const status = invoiceStatusName(row.status);
+      return status === "Success" || status === "Paid";
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function getPaymentStatus(paymentHash: string): Promise<string | null> {
+  try {
+    const row = await fiberRpc<{ status?: unknown }>("get_payment", [
+      { payment_hash: paymentHash },
+    ]);
+    return invoiceStatusName(row.status) || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -101,21 +135,41 @@ export async function createStakeInvoice(): Promise<StakeInvoice> {
   return { paymentHash, invoiceAddress };
 }
 
-/** Poll until the player pays the relay invoice (or timeout / cancel). */
+/**
+ * Poll until the player pays the relay invoice (or timeout / cancel).
+ * Caps attempts so a missing invoice after fnn restart cannot spin forever.
+ * "invoice not found" → check list_payments / get_payment; stop polling either way.
+ */
 export async function waitStakeInvoicePaid(
   paymentHash: string,
   timeoutMs = 45_000,
-): Promise<"Paid" | "Timeout" | string> {
+): Promise<"Paid" | "Timeout" | "InvoiceGone" | string> {
+  const pollMs = 500;
+  const maxAttempts = Math.max(1, Math.ceil(timeoutMs / pollMs));
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const inv = await fiberRpc<{ status?: unknown }>("get_invoice", [
-      { payment_hash: paymentHash },
-    ]);
-    const status = invoiceStatusName(inv.status);
-    if (status === "Paid") return "Paid";
-    if (status === "Cancelled" || status === "Expired") return status;
-    await new Promise((r) => setTimeout(r, 500));
+
+  for (let attempt = 0; attempt < maxAttempts && Date.now() < deadline; attempt += 1) {
+    try {
+      const inv = await fiberRpc<{ status?: unknown }>("get_invoice", [
+        { payment_hash: paymentHash },
+      ]);
+      const status = invoiceStatusName(inv.status);
+      if (status === "Paid") return "Paid";
+      if (status === "Cancelled" || status === "Expired") return status;
+    } catch (err) {
+      if (isInvoiceNotFound(err)) {
+        // Invoice wiped (fnn restart) or already consumed — do not keep polling.
+        if (await paymentSucceeded(paymentHash)) return "Paid";
+        const payStatus = await getPaymentStatus(paymentHash);
+        if (payStatus === "Success" || payStatus === "Paid") return "Paid";
+        return "InvoiceGone";
+      }
+      // Transient RPC blip — keep trying until the cap.
+    }
+    await new Promise((r) => setTimeout(r, pollMs));
   }
+  // Final confirmation before Timeout.
+  if (await paymentSucceeded(paymentHash)) return "Paid";
   return "Timeout";
 }
 
