@@ -328,9 +328,11 @@ export class FiberHub {
   }
 
   /**
-   * Open one normal invoice per seat. Each player's node pays it with
-   * sendPayment (TLC). Match starts once both invoices are Paid.
-   * `onInvoices` runs as soon as addresses exist so clients can pay.
+   * Gate a match on ChannelReady seats and record pubkeys for payout.
+   *
+   * Stakes are prepaid on each player's own prompt (extension opens autostake
+   * only on that machine). Do not mint match invoices or push stake_invoice to
+   * the opponent — that caused cross-machine autostake when one side queued.
    */
   async lock(
     matchId: string,
@@ -339,7 +341,7 @@ export class FiberHub {
     right: FiberSeat,
     leftPubkey: string,
     rightPubkey: string,
-    onInvoices?: (pair: StakePair) => void,
+    _onInvoices?: (pair: StakePair) => void,
   ): Promise<StakePair> {
     if (left === right) throw new FiberError("The two players resolved to the same Fiber seat.");
     const leftKey = normalizeFiberPubkey(leftPubkey);
@@ -353,31 +355,23 @@ export class FiberHub {
     if (!(await this.relay.hasReadyChannel(rightKey))) {
       throw new FiberError(`No ChannelReady seat for player ${right} (${rightKey.slice(0, 16)}…).`);
     }
-    const leftInvoice = await this.relay.newInvoice(
-      amount,
-      `DualDive ${matchId} seat ${left}`,
-      this.options.expirySeconds,
-      this.options.currency,
-    );
-    const rightInvoice = await this.relay.newInvoice(
-      amount,
-      `DualDive ${matchId} seat ${right}`,
-      this.options.expirySeconds,
-      this.options.currency,
-    );
+    // Placeholder invoice tags for the hold record — payments already landed via
+    // each client's local prompt stake; payouts use keysend to these pubkeys.
     const pair: StakePair = {
-      left: leftInvoice,
-      right: rightInvoice,
+      left: {
+        paymentHash: `0x${"a".repeat(64)}`,
+        invoiceAddress: `prepaid:${matchId}:${left}`,
+      },
+      right: {
+        paymentHash: `0x${"b".repeat(64)}`,
+        invoiceAddress: `prepaid:${matchId}:${right}`,
+      },
       leftSeat: left,
       rightSeat: right,
       leftPubkey: leftKey,
       rightPubkey: rightKey,
       amount,
     };
-    onInvoices?.(pair);
-    const attempts = this.options.waitAttempts ?? 90;
-    await this.relay.waitStatus(leftInvoice.paymentHash, "Paid", attempts);
-    await this.relay.waitStatus(rightInvoice.paymentHash, "Paid", attempts);
     return pair;
   }
 

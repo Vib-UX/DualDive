@@ -1212,7 +1212,11 @@ export class RelayStore {
     return formatCkb(this.playBank.balanceOf(id));
   }
 
-  /** Open two normal relay invoices. Each player pays theirs over the channel (TLC). */
+  /**
+   * Gate the match on Fiber ChannelReady + pubkeys, then start play.
+   * Do not push stake_invoice to either client — each machine stakes only on
+   * its own prompt (local autostake). Pairing must not open the opponent's UI.
+   */
   private lockBet(betId: string, a: Conn, b: Conn, stake: bigint): void | Promise<void> {
     if (!this.fiber || stake <= 0n) return;
     if (!a.identity || !b.identity) return;
@@ -1233,35 +1237,10 @@ export class RelayStore {
       );
     }
     return this.fiber
-      .lock(betId, stake, firstSeat, secondSeat, firstPubkey, secondPubkey, (pair) => {
-        const amountCkb = formatCkb(stake);
-        const amountShannon = stake.toString();
-        const first = this.byId.get(firstId);
-        const second = this.byId.get(secondId);
-        if (first) {
-          this.send(first.ws, {
-            type: "stake_invoice",
-            matchId: betId,
-            invoiceAddress: pair.left.invoiceAddress,
-            paymentHash: pair.left.paymentHash,
-            amountShannon,
-            amountCkb,
-          });
-        }
-        if (second) {
-          this.send(second.ws, {
-            type: "stake_invoice",
-            matchId: betId,
-            invoiceAddress: pair.right.invoiceAddress,
-            paymentHash: pair.right.paymentHash,
-            amountShannon,
-            amountCkb,
-          });
-        }
-      })
+      .lock(betId, stake, firstSeat, secondSeat, firstPubkey, secondPubkey)
       .then((pair) => {
         this.holds.set(betId, { firstId, firstSeat, secondId, secondSeat, pair });
-        const note = `Stake ${formatCkb(stake)} settled into the relay on each channel. The relay pays the winner. A draw refunds both.`;
+        const note = `Match locked for ${formatCkb(stake)} (staked on each player's prompt). The relay pays the winner. A draw refunds both.`;
         this.notes.set(firstId, note);
         this.notes.set(secondId, note);
         const first = this.byId.get(firstId);
@@ -1270,7 +1249,6 @@ export class RelayStore {
         if (second) this.sendBank(second);
       })
       .catch((err) => {
-        // Drop in-memory hold for vanished invoices (fnn restart → "invoice not found").
         this.holds.delete(betId);
         const message = err instanceof Error ? err.message : String(err);
         this.notes.set(firstId, `Stake lock failed: ${message}`);

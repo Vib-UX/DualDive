@@ -258,19 +258,14 @@ test("a flappy win pays the pot from the relay after both stakes settle", async 
     assert.equal(fiber.calls.filter((call) => call.method === "send_payment").length, 0);
     const start = [...ada.sent].reverse().find((msg) => msg.type === "flappy" && msg.flappy.status === "playing");
     assert.ok(start && start.type === "flappy");
-    assert.ok(ada.sent.some((msg) => msg.type === "stake_invoice"));
-    assert.ok(bob.sent.some((msg) => msg.type === "stake_invoice"));
+    // Prepaid model: pairing must not push stake_invoice to either client.
+    assert.equal(ada.sent.some((msg) => msg.type === "stake_invoice"), false);
+    assert.equal(bob.sent.some((msg) => msg.type === "stake_invoice"), false);
+    assert.equal(fiber.calls.filter((call) => call.method === "new_invoice").length, 0);
     store.handle(ada.ws, JSON.stringify({ type: "flappy_score", contestId: start.flappy.id, score: 4 }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_score", contestId: start.flappy.id, score: 2 }));
     await waitFor(() => ada.sent.some((msg) => msg.type === "bank" && msg.bank.ledger.length > 0));
 
-    const created = fiber.calls.filter((call) => call.method === "new_invoice");
-    assert.equal(created.length, 2);
-    assert.equal(created[0]?.params?.currency, "Fibt");
-    assert.equal(created[0]?.params?.amount, "0x5f5e100");
-    assert.equal(created[1]?.params?.amount, "0x5f5e100");
-    assert.equal(created[0]?.params?.payment_hash, undefined);
-    assert.equal(created[0]?.params?.hash_algorithm, undefined);
     assert.equal(fiber.calls.filter((call) => call.method === "settle_invoice").length, 0);
     assert.equal(fiber.calls.filter((call) => call.method === "cancel_invoice").length, 0);
     const payout = fiber.calls.filter((call) => call.method === "send_payment");
@@ -316,17 +311,20 @@ test("a drawn flappy refunds both stakes over the channels", async () => {
   }
 });
 
-test("a match does not start when a player's payment has no route", async () => {
-  const fiber = await hubFor("b");
+test("a match does not start when a player has no ChannelReady seat", async () => {
+  const fiber = await hubFor();
   try {
     const store = new RelayStore({ fiber: fiber.hub });
     const ada = fakeSocket();
     const bob = fakeSocket();
+    const missing = "02" + "44".repeat(32);
     hello(store, ada, A, "ada", PUB_A);
-    hello(store, bob, B, "bob", PUB_B);
+    hello(store, bob, B, "bob", missing);
     store.handle(ada.ws, JSON.stringify({ type: "flappy_join" }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_join" }));
-    await waitFor(() => bob.sent.some((msg) => msg.type === "error" && /no route/.test(msg.message)));
+    await waitFor(() =>
+      bob.sent.some((msg) => msg.type === "error" && /No ChannelReady seat/i.test(msg.message)),
+    );
     assert.equal(
       ada.sent.some((msg) => msg.type === "flappy" && msg.flappy.status === "playing"),
       false,

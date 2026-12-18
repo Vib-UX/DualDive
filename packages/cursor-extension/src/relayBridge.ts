@@ -361,31 +361,9 @@ export class RelayBridge {
         if (msg.flappy.status === "playing" && this.rematch?.game === "flappy") this.rematch = null;
         break;
       case "stake_invoice": {
-        // Match lock: open the battle terminal so the local WASM node pays this invoice.
-        // Dedupe: do not reopen the same invoice in a tight loop after fnn restart /
-        // "invoice not found" (stale hash from a crashed session).
-        const invoice = String(msg.invoiceAddress || "").trim();
-        const now = Date.now();
-        if (
-          invoice &&
-          invoice === this.lastStakeInvoiceAddress &&
-          now - this.lastStakeInvoiceAt < 60_000
-        ) {
-          break;
-        }
-        this.lastStakeInvoiceAddress = invoice;
-        this.lastStakeInvoiceAt = now;
-        const params = new URLSearchParams({
-          autostake: "1",
-          invoice,
-        });
-        void Promise.all([import("./battleMatch"), import("./demoServer")])
-          .then(([{ openBattleTerminalInIde }, { ensureDemoServer }]) =>
-            ensureDemoServer().then(() =>
-              openBattleTerminalInIde(`http://127.0.0.1:4180/?${params.toString()}`),
-            ),
-          )
-          .catch(() => undefined);
+        // Intentionally ignored for UI. Autostake must only open on this machine's
+        // own prompt (battleMatch.openBattleMatchOnPrompt). Opening here when the
+        // relay pairs players caused the waiting opponent to get a stake window.
         break;
       }
       case "rematch":

@@ -61,8 +61,9 @@ export type BattleMatchResult = {
 };
 
 /**
- * Stake is player → relay: mint invoice on fnn, open the demo so WASM pays it,
- * then poll get_invoice. Never keysend from the relay to the player.
+ * Local-only stake for this machine's prompt: mint a relay invoice, open the
+ * battle terminal on THIS host, wait for Paid. Never pushed to the opponent —
+ * matchmaking pairs after both have queued via next/flappyJoin separately.
  */
 async function stakePlayerToRelay(): Promise<{
   paymentHash: string;
@@ -98,8 +99,9 @@ async function stakePlayerToRelay(): Promise<{
 }
 
 /**
- * Called when Cursor records a new user prompt. Does not open a new channel.
- * ChannelReady is required; stake failure is surfaced but does not block open.
+ * Called when Cursor records a new user prompt on THIS machine only.
+ * Opens local autostake + leaves ChannelReady gating to the caller, who then
+ * joins the queue (next/flappyJoin). Does not notify the opponent to stake.
  */
 export async function openBattleMatchOnPrompt(): Promise<BattleMatchResult> {
   const now = Date.now();
