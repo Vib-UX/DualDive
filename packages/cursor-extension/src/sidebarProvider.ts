@@ -487,82 +487,97 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style>
+    /* Nervous-fiber palette only — fonts/layout/terminal chrome unchanged */
     :root {
-      color-scheme: light dark;
+      color-scheme: dark;
+      --dd-bg: #070b14;
+      --dd-bg-2: #0c1220;
+      --dd-ink: #e8eef8;
+      --dd-muted: #8b9bb3;
+      --dd-faint: #5c6b84;
+      --dd-line: #1e2a3d;
+      --dd-cyan: #3de0ff;
+      --dd-cyan-2: #7aefff;
+      --dd-plate: #111a2a;
       font-family: var(--vscode-font-family);
       font-size: var(--vscode-font-size);
-      color: var(--vscode-foreground);
+      color: var(--dd-ink);
+      background: var(--dd-bg);
     }
-    body { margin: 0; padding: 14px 12px 20px; }
-    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.65; margin: 16px 0 8px; }
-    .status { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: 0.85; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex: none; }
-    .dot.on { background: #3fb950; box-shadow: 0 0 0 3px rgba(63,185,80,0.18); }
-    .mono { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: 0.75; }
-    .me { font-size: 13px; font-weight: 600; margin: 8px 0 14px; }
-    .balance { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1; }
-    .bal-sub { margin-top: 6px; font-size: 11px; opacity: 0.55; }
+    body { margin: 0; padding: 14px 12px 20px; background: var(--dd-bg); color: var(--dd-ink); }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.65; margin: 16px 0 8px; color: var(--dd-muted); }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: 0.85; color: var(--dd-muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dd-faint); flex: none; }
+    .dot.on { background: var(--dd-cyan); box-shadow: 0 0 0 3px rgba(61, 224, 255, 0.18); }
+    .mono { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: 0.75; color: var(--dd-muted); }
+    .me { font-size: 13px; font-weight: 600; margin: 8px 0 14px; color: var(--dd-ink); }
+    .balance { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1; color: var(--dd-cyan-2); }
+    .bal-sub { margin-top: 6px; font-size: 11px; opacity: 0.55; color: var(--dd-faint); }
     .feed-row {
       display: flex;
       justify-content: space-between;
       gap: 12px;
       padding: 9px 0;
-      border-top: 1px solid var(--vscode-widget-border, #333);
+      border-top: 1px solid var(--dd-line);
       color: inherit;
       text-decoration: none;
     }
     .feed-title { font-size: 12.5px; line-height: 1.35; }
-    .feed-meta { margin-top: 3px; font-size: 11px; opacity: 0.55; }
-    .feed-amt { font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
-    .feed-meta a { color: var(--vscode-textLink-foreground); }
+    .feed-meta { margin-top: 3px; font-size: 11px; opacity: 0.55; color: var(--dd-muted); }
+    .feed-amt { font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 650; white-space: nowrap; color: var(--dd-cyan); }
+    .feed-meta a { color: var(--dd-cyan); }
     .card {
-      border: 1px solid var(--vscode-widget-border, #444);
+      border: 1px solid var(--dd-line);
       border-radius: 10px;
       padding: 12px;
       margin-bottom: 10px;
-      background: var(--vscode-editor-background);
+      background: var(--dd-plate);
     }
     .row { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 6px 0; }
     select, button, input {
       font: inherit;
       border-radius: 6px;
-      border: 1px solid var(--vscode-button-border, transparent);
+      border: 1px solid var(--dd-line);
       padding: 5px 8px;
     }
     button {
-      background: var(--vscode-button-background);
-      color: var(--vscode-button-foreground);
+      background: var(--dd-bg-2);
+      color: var(--dd-ink);
       cursor: pointer;
     }
     button.secondary {
-      background: var(--vscode-button-secondaryBackground);
-      color: var(--vscode-button-secondaryForeground);
+      background: var(--dd-bg);
+      color: var(--dd-muted);
     }
     button.next {
       width: 100%;
       margin-top: 8px;
       padding: 8px 10px;
       font-weight: 600;
+      background: var(--dd-cyan);
+      color: #041018;
+      border-color: var(--dd-cyan);
     }
     details { margin-top: 12px; }
-    details summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+    details summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; color: var(--dd-muted); }
     select, input {
       width: 100%;
       box-sizing: border-box;
-      background: var(--vscode-input-background);
-      color: var(--vscode-input-foreground);
-      border-color: var(--vscode-input-border, #555);
+      background: var(--dd-bg-2);
+      color: var(--dd-ink);
+      border-color: var(--dd-line);
       margin: 4px 0 8px;
     }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .stack { display: grid; gap: 8px; margin-top: 12px; }
     .stack button.next { margin-top: 0; }
-    label.field { display: block; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.65; margin-top: 4px; }
-    .err { color: var(--vscode-errorForeground); font-size: 12px; }
-    .empty { opacity: 0.6; font-size: 12px; }
+    label.field { display: block; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.65; margin-top: 4px; color: var(--dd-faint); }
+    .err { color: #e06b6b; font-size: 12px; }
+    .empty { opacity: 0.6; font-size: 12px; color: var(--dd-muted); }
     .badge {
       font-size: 10px; padding: 1px 6px; border-radius: 999px;
-      background: color-mix(in srgb, var(--vscode-button-background) 30%, transparent);
+      background: rgba(61, 224, 255, 0.18);
+      color: var(--dd-cyan);
     }
     .games { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-bottom: 8px; }
     .choice { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
@@ -576,26 +591,27 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       color: inherit;
       text-decoration: none;
       padding: 5px 0;
-      border-top: 1px solid var(--vscode-widget-border, #444);
+      border-top: 1px solid var(--dd-line);
     }
-    .addr { word-break: break-all; font-size: 12px; line-height: 1.4; margin: 6px 0; user-select: text; }
-    #bankTransfer a { word-break: break-all; color: var(--vscode-textLink-foreground); }
+    .addr { word-break: break-all; font-size: 12px; line-height: 1.4; margin: 6px 0; user-select: text; color: var(--dd-muted); }
+    #bankTransfer a { word-break: break-all; color: var(--dd-cyan); }
     .choice input { width: auto; margin: 0; }
     ol.flow { list-style: none; margin: 10px 0 0; padding: 0; }
-    ol.flow li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--vscode-widget-border, #333); font-size: 12.5px; }
-    ol.flow span { opacity: 0.55; font-variant-numeric: tabular-nums; }
-    .fiber-status { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--vscode-widget-border, #333); font-size: 12px; }
+    ol.flow li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--dd-line); font-size: 12.5px; }
+    ol.flow span { opacity: 0.55; font-variant-numeric: tabular-nums; color: var(--dd-cyan); }
+    .fiber-status { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--dd-line); font-size: 12px; }
     .fiber-status .fiber-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
-    .fiber-status .fiber-label { opacity: 0.6; flex-shrink: 0; }
+    .fiber-status .fiber-label { opacity: 0.6; flex-shrink: 0; color: var(--dd-faint); }
     .fiber-status .fiber-value { text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; user-select: text; }
-    .fiber-status .fiber-chip { font-size: 11px; opacity: 0.85; }
-    .fiber-status.ok { border-color: color-mix(in srgb, var(--vscode-testing-iconPassed, #3ba55d) 40%, transparent); }
+    .fiber-status .fiber-chip { font-size: 11px; opacity: 0.85; color: var(--dd-cyan); }
+    .fiber-status.ok { border-color: rgba(61, 224, 255, 0.4); }
     .fiber-connected {
       display: none;
       margin-top: 8px;
       padding: 8px 10px;
       border-radius: 6px;
-      background: color-mix(in srgb, var(--vscode-testing-iconPassed, #3ba55d) 18%, transparent);
+      background: rgba(61, 224, 255, 0.14);
+      color: var(--dd-cyan-2);
       font-size: 12.5px;
       font-weight: 600;
       align-items: center;
@@ -606,7 +622,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .fiber-open {
       border: none;
       background: transparent;
-      color: var(--vscode-textLink-foreground);
+      color: var(--dd-cyan);
       cursor: pointer;
       font-size: 14px;
       line-height: 1;
@@ -619,8 +635,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       margin-top: 8px;
       padding: 8px 10px;
       border-radius: 6px;
-      background: color-mix(in srgb, var(--vscode-errorForeground, #f14c4c) 14%, transparent);
-      color: var(--vscode-errorForeground, #f14c4c);
+      background: rgba(224, 107, 107, 0.14);
+      color: #e06b6b;
       font-size: 12px;
       word-break: break-word;
     }
