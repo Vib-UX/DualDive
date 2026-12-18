@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type WebSocket from "ws";
 import { PlayBank } from "./bank.js";
-import { formatCkb, type FiberHub, type FiberSeat, type HeldPair } from "./fiber.js";
+import { formatCkb, type FiberHub, type FiberSeat, type StakePair } from "./fiber.js";
 import { paymentNotReady, paymentReady } from "./payment.js";
 import { applyMove, applyResign, checkTimeout, createMatch } from "./chess.js";
 import { kickWorkflow, makePairId, whiteIsFirst } from "./draw.js";
@@ -94,7 +94,7 @@ interface OpenHold {
   firstSeat: FiberSeat;
   secondId: DualdiveId;
   secondSeat: FiberSeat;
-  pair: HeldPair;
+  pair: StakePair;
 }
 
 const DRAW_WAIT_MS = 3 * 60 * 1000;
@@ -118,6 +118,8 @@ export class RelayStore {
   private readonly playBank = PlayBank.open();
   private readonly holds = new Map<string, OpenHold>();
   private readonly seats = new Map<DualdiveId, FiberSeat>();
+  /** DualdiveId → browser/WASM Fiber pubkey for keysend settlement. */
+  private readonly fiberPubkeys = new Map<DualdiveId, string>();
   private readonly fiber: FiberHub | null;
 
   constructor(
@@ -287,6 +289,9 @@ export class RelayStore {
         case "rematch":
           this.onRematch(conn, msg.game);
           break;
+        case "fiber_pubkey":
+          this.onFiberPubkey(conn, msg.pubkey);
+          break;
         default:
           this.send(ws, { type: "error", message: "Unknown message type" });
       }
@@ -351,6 +356,13 @@ export class RelayStore {
     }
     conn.identity = identity;
     this.byId.set(identity.id, conn);
+    if (identity.fiberPubkey) {
+      try {
+        this.fiberPubkeys.set(identity.id, identity.fiberPubkey.trim().replace(/^0x/i, "").toLowerCase());
+      } catch {
+        // Invalid pubkey is ignored until fiber_pubkey arrives.
+      }
+    }
     this.send(conn.ws, {
       type: "welcome",
       identity,
@@ -361,6 +373,16 @@ export class RelayStore {
     this.sendBank(conn);
     if (this.fiber || identity.walletAddress) void this.onSyncDeposit(conn, true);
     this.broadcastPeers();
+  }
+
+  private onFiberPubkey(conn: Conn, pubkey: string): void {
+    if (!conn.identity) throw new Error("Say hello first");
+    const normalized = pubkey.trim().replace(/^0x/i, "").toLowerCase();
+    if (!/^[0-9a-f]{66}$/.test(normalized)) {
+      throw new Error("Fiber pubkey must be a 33-byte compressed hex key");
+    }
+    conn.identity.fiberPubkey = normalized;
+    this.fiberPubkeys.set(conn.identity.id, normalized);
   }
 
   private onCreateRoom(conn: Conn): void {
@@ -1182,7 +1204,7 @@ export class RelayStore {
     return null;
   }
 
-  /** Play is open. Fiber hold invoices will lock a stake here later. */
+  /** Play is open. Fiber TLC stakes lock here when a match starts. */
   private assertDeposit(_conn: Conn): void {}
 
   private balanceUsdFor(id: DualdiveId): string | null {
@@ -1190,7 +1212,7 @@ export class RelayStore {
     return formatCkb(this.playBank.balanceOf(id));
   }
 
-  /** Open two hold invoices on the relay. Each player pays the one for their seat. */
+  /** Open two normal relay invoices. Each player pays theirs over the channel (TLC). */
   private lockBet(betId: string, a: Conn, b: Conn, stake: bigint): void | Promise<void> {
     if (!this.fiber || stake <= 0n) return;
     if (!a.identity || !b.identity) return;
@@ -1201,16 +1223,52 @@ export class RelayStore {
     }
     const firstId = a.identity.id;
     const secondId = b.identity.id;
-    return this.fiber.lock(betId, stake, firstSeat, secondSeat).then((pair) => {
-      this.holds.set(betId, { firstId, firstSeat, secondId, secondSeat, pair });
-      const note = `Hold is open for ${formatCkb(stake)}. Both stakes are paid into the relay. The relay pays the winner. A draw refunds both.`;
-      this.notes.set(firstId, note);
-      this.notes.set(secondId, note);
-      const first = this.byId.get(firstId);
-      const second = this.byId.get(secondId);
-      if (first) this.sendBank(first);
-      if (second) this.sendBank(second);
-    });
+    const firstPubkey = this.fiberPubkeys.get(firstId) || a.identity.fiberPubkey;
+    const secondPubkey = this.fiberPubkeys.get(secondId) || b.identity.fiberPubkey;
+    if (!firstPubkey || !secondPubkey) {
+      return Promise.reject(
+        new Error(
+          "Both players need a Fiber channel pubkey before the match can lock stake. Open the battle terminal so each WASM node announces its pubkey.",
+        ),
+      );
+    }
+    return this.fiber
+      .lock(betId, stake, firstSeat, secondSeat, firstPubkey, secondPubkey, (pair) => {
+        const amountCkb = formatCkb(stake);
+        const amountShannon = stake.toString();
+        const first = this.byId.get(firstId);
+        const second = this.byId.get(secondId);
+        if (first) {
+          this.send(first.ws, {
+            type: "stake_invoice",
+            matchId: betId,
+            invoiceAddress: pair.left.invoiceAddress,
+            paymentHash: pair.left.paymentHash,
+            amountShannon,
+            amountCkb,
+          });
+        }
+        if (second) {
+          this.send(second.ws, {
+            type: "stake_invoice",
+            matchId: betId,
+            invoiceAddress: pair.right.invoiceAddress,
+            paymentHash: pair.right.paymentHash,
+            amountShannon,
+            amountCkb,
+          });
+        }
+      })
+      .then((pair) => {
+        this.holds.set(betId, { firstId, firstSeat, secondId, secondSeat, pair });
+        const note = `Stake ${formatCkb(stake)} settled into the relay on each channel. The relay pays the winner. A draw refunds both.`;
+        this.notes.set(firstId, note);
+        this.notes.set(secondId, note);
+        const first = this.byId.get(firstId);
+        const second = this.byId.get(secondId);
+        if (first) this.sendBank(first);
+        if (second) this.sendBank(second);
+      });
   }
 
   /** Run `next` now, or after an escrow lock. Keeps the no-escrow path synchronous for tests. */
@@ -1439,11 +1497,12 @@ export class RelayStore {
       .award(hold.pair, winnerSeat)
       .then(async () => {
         this.holds.delete(key);
-        const amount = formatCkb(this.fiber!.stakeShannon());
-        this.remember(winnerId, "won", `Won ${amount} on Fiber.`, key);
-        this.remember(loserId, "lost", `Lost ${amount} on Fiber.`, key);
-        this.notes.set(winnerId, `The relay returned your stake and paid their ${amount} from its channel.`);
-        this.notes.set(loserId, `Your stake settled into the relay. The ${amount} was paid to the winner.`);
+        const stake = formatCkb(this.fiber!.stakeShannon());
+        const pot = formatCkb(this.fiber!.stakeShannon() * 2n);
+        this.remember(winnerId, "won", `Won ${pot} on Fiber (stake + reward).`, key);
+        this.remember(loserId, "lost", `Lost ${stake} on Fiber.`, key);
+        this.notes.set(winnerId, `The relay keysends ${pot} to your Fiber channel (your stake back plus the opponent's).`);
+        this.notes.set(loserId, `Your ${stake} stake stayed in the relay and was paid to the winner.`);
         await this.refreshPlayer(winnerId);
         await this.refreshPlayer(loserId);
         this.pushMoney(winnerId);
@@ -1451,7 +1510,7 @@ export class RelayStore {
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
-        const line = `Fiber settlement failed: ${message}. The hold stays until the invoice expires.`;
+        const line = `Fiber settlement failed: ${message}. Stakes already sit in the relay balance.`;
         this.notes.set(winnerId, line);
         this.notes.set(loserId, line);
         this.pushMoney(winnerId);
@@ -1459,7 +1518,7 @@ export class RelayStore {
       });
   }
 
-  /** Cancel both relay invoices so each stake returns to the player who paid it. */
+  /** Pay each stake back over the player channels. */
   private settleEscrow(key: string): void {
     if (this.settled.has(key)) return;
     this.settled.add(key);
@@ -1469,7 +1528,7 @@ export class RelayStore {
       .refund(hold.pair)
       .then(() => {
         this.holds.delete(key);
-        const line = "Draw. Both stakes were cancelled and refunded.";
+        const line = "Draw. Both stakes were refunded over the channels.";
         this.notes.set(hold.firstId, line);
         this.notes.set(hold.secondId, line);
         this.pushMoney(hold.firstId);

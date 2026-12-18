@@ -2,18 +2,20 @@
  * Custodial Fiber stake for a DualDive match.
  *
  * One native fnn runs on the relay and talks to a public CKB RPC. Each player
- * pays a hold invoice into that node over their channel. The preimages stay
- * here. A win captures the loser's stake, returns the winner's own stake, and
- * pays the captured stake back to the winner from the relay balance. A draw
- * cancels both invoices.
+ * already has a dual-funded channel to that node. A match shifts the stake
+ * amount with settled TLC payments (commitment updates) on those channels:
+ * each player pays a normal relay invoice, so the stake lands in the relay
+ * balance immediately. A win pays the pot (2× stake) to the winner via keysend
+ * on their channel. A draw keysends each stake back.
  *
  * Amounts on the wire are hex shannons. 1 CKB = 100_000_000 shannons.
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 const SHANNON = 100_000_000n;
-const DEFAULT_STAKE = 10_000_000_000n;
+/** Match stake in shannons. Test: 1 CKB. Revert to `10_000_000_000n` for 100 CKB. */
+const DEFAULT_STAKE = 100_000_000n; // 1 CKB = 0x5f5e100
 const DEFAULT_EXPIRY_SECONDS = 3600;
 export const PUBLIC_TESTNET_CKB_RPC = "https://testnet.ckbapp.dev/";
 
@@ -24,23 +26,25 @@ export class FiberError extends Error {
   }
 }
 
-export interface Preimage {
-  preimage: string;
+/** One settled inbound stake payment on the relay node. */
+export interface StakeInvoice {
   paymentHash: string;
-}
-
-export interface HoldInvoice {
-  paymentHash: string;
-  preimage: string;
   invoiceAddress: string;
 }
 
-export interface HeldPair {
-  left: HoldInvoice;
-  right: HoldInvoice;
+export interface StakePair {
+  left: StakeInvoice;
+  right: StakeInvoice;
   leftSeat: FiberSeat;
   rightSeat: FiberSeat;
+  /** Browser/WASM Fiber node pubkeys used for keysend payouts. */
+  leftPubkey: string;
+  rightPubkey: string;
+  amount: bigint;
 }
+
+/** @deprecated Use StakePair. Kept so older call sites compile during the rename. */
+export type HeldPair = StakePair;
 
 export type FiberSeat = "a" | "b";
 
@@ -49,6 +53,8 @@ export interface FiberHubOptions {
   stakeShannon: bigint;
   expirySeconds: number;
   pauseMs?: number;
+  /** How many times to poll get_invoice / get_payment. */
+  waitAttempts?: number;
   /** CKB RPC the relay fnn is configured to use. The hub does not dial it. */
   ckbRpcUrl?: string;
 }
@@ -56,21 +62,17 @@ export interface FiberHubOptions {
 interface ChannelRow {
   state?: unknown;
   local_balance?: unknown;
+  pubkey?: string;
 }
 
 interface RpcError {
   message?: string;
 }
 
-export function newPreimage(): Preimage {
-  const raw = randomBytes(32);
-  return {
-    preimage: `0x${raw.toString("hex")}`,
-    paymentHash: `0x${createHash("sha256").update(raw).digest("hex")}`,
-  };
-}
-
-/** Invoice the winner's node must have created so the relay can pay them. */
+/**
+ * @deprecated Fake invoice tags. Payouts use keysend to the winner's Fiber pubkey.
+ * Kept so older tests that only assert the helper string still compile.
+ */
 export function payoutInvoice(seat: FiberSeat): string {
   return `fibt1dualdivepayout${seat}`;
 }
@@ -104,6 +106,14 @@ export function variant(value: unknown): string {
   }
   const keys = Object.keys(value as object);
   return keys[0] ?? "";
+}
+
+export function normalizeFiberPubkey(pubkey: string): string {
+  const trimmed = pubkey.trim().replace(/^0x/i, "").toLowerCase();
+  if (!/^[0-9a-f]{66}$/.test(trimmed)) {
+    throw new FiberError(`Fiber pubkey is not a 33-byte compressed key: ${pubkey.slice(0, 18)}…`);
+  }
+  return trimmed;
 }
 
 export function fiberHubFromEnv(env: NodeJS.ProcessEnv = process.env): FiberHub | null {
@@ -163,31 +173,57 @@ export class FiberNode {
     return body.result as T;
   }
 
-  async newHoldInvoice(
-    amount: bigint,
-    description: string,
-    secret: Preimage,
-    expirySeconds: number,
-    currency: string,
-  ): Promise<HoldInvoice> {
-    const result = await this.call<{ invoice_address?: string }>("new_invoice", {
+  /**
+   * Normal invoice the player pays over their channel. No payment_hash → no hold;
+   * the TLC settles into the relay balance when the payment succeeds.
+   */
+  async newInvoice(amount: bigint, description: string, expirySeconds: number, currency: string): Promise<StakeInvoice> {
+    const result = await this.call<{ invoice_address?: string; payment_hash?: string }>("new_invoice", {
       amount: toHex(amount),
       currency,
-      payment_hash: secret.paymentHash,
-      hash_algorithm: "sha256",
       expiry: toHex(BigInt(expirySeconds)),
       description: description.slice(0, 639),
     });
     if (!result.invoice_address) throw new FiberError("Fiber new_invoice did not return an invoice address");
+    const paymentHash =
+      typeof result.payment_hash === "string" && result.payment_hash
+        ? result.payment_hash
+        : `0x${randomBytes(32).toString("hex")}`;
     return {
-      paymentHash: secret.paymentHash,
-      preimage: secret.preimage,
+      paymentHash,
       invoiceAddress: result.invoice_address,
     };
   }
 
   async sendPayment(invoice: string): Promise<void> {
-    await this.call("send_payment", { invoice, timeout: toHex(20n) });
+    await this.call("send_payment", { invoice, timeout: toHex(60n) });
+  }
+
+  /**
+   * Pay a peer over their ready channel without a pre-minted invoice (Fiber keysend).
+   * Used for winner pot (2× stake) and draw refunds (1× stake).
+   */
+  async sendKeysend(targetPubkey: string, amount: bigint): Promise<{ paymentHash: string }> {
+    const pubkey = normalizeFiberPubkey(targetPubkey);
+    const result = await this.call<{ payment_hash?: string; status?: unknown; failed_error?: string }>("send_payment", {
+      target_pubkey: pubkey,
+      amount: toHex(amount),
+      keysend: true,
+      timeout: toHex(60n),
+      max_fee_amount: toHex(SHANNON),
+    });
+    const paymentHash = result.payment_hash;
+    if (!paymentHash) {
+      throw new FiberError(`Fiber keysend to ${pubkey.slice(0, 16)}… returned no payment_hash`);
+    }
+    const status = variant(result.status);
+    if (status === "Failed") {
+      throw new FiberError(result.failed_error || `Fiber keysend to ${pubkey.slice(0, 16)}… failed`);
+    }
+    if (status !== "Success") {
+      await this.waitPayment(paymentHash, "Success");
+    }
+    return { paymentHash };
   }
 
   async invoiceStatus(paymentHash: string): Promise<string> {
@@ -195,12 +231,19 @@ export class FiberNode {
     return variant(result.status);
   }
 
+  async paymentStatus(paymentHash: string): Promise<{ status: string; failedError?: string }> {
+    const result = await this.call<{ status?: unknown; failed_error?: string }>("get_payment", {
+      payment_hash: paymentHash,
+    });
+    return { status: variant(result.status), failedError: result.failed_error };
+  }
+
   async waitStatus(paymentHash: string, want: string, attempts = 30): Promise<void> {
     const pauseMs = this.options.pauseMs ?? 500;
     for (let i = 0; i < attempts; i += 1) {
       const status = await this.invoiceStatus(paymentHash);
       if (status === want) return;
-      if (status === "Cancelled" || status === "Expired" || status === "Paid") {
+      if (status === "Cancelled" || status === "Expired") {
         throw new FiberError(`Invoice ${paymentHash} is ${status}.`);
       }
       if (pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
@@ -208,12 +251,17 @@ export class FiberNode {
     throw new FiberError(`Invoice ${paymentHash} did not reach ${want}.`);
   }
 
-  async settleInvoice(paymentHash: string, preimage: string): Promise<void> {
-    await this.call("settle_invoice", { payment_hash: paymentHash, payment_preimage: preimage });
-  }
-
-  async cancelInvoice(paymentHash: string): Promise<void> {
-    await this.call("cancel_invoice", { payment_hash: paymentHash });
+  async waitPayment(paymentHash: string, want: string, attempts = 60): Promise<void> {
+    const pauseMs = this.options.pauseMs ?? 500;
+    for (let i = 0; i < attempts; i += 1) {
+      const { status, failedError } = await this.paymentStatus(paymentHash);
+      if (status === want) return;
+      if (status === "Failed") {
+        throw new FiberError(failedError || `Payment ${paymentHash} failed`);
+      }
+      if (pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    }
+    throw new FiberError(`Payment ${paymentHash} did not reach ${want}.`);
   }
 
   async spendable(): Promise<bigint> {
@@ -224,6 +272,18 @@ export class FiberNode {
       total += parseAmount(channel.local_balance);
     }
     return total;
+  }
+
+  /** True when the relay has a ChannelReady seat with this peer pubkey. */
+  async hasReadyChannel(pubkey: string): Promise<boolean> {
+    const want = normalizeFiberPubkey(pubkey);
+    const result = await this.call<{ channels?: ChannelRow[] }>("list_channels", {});
+    return (result.channels ?? []).some(
+      (channel) =>
+        variant(channel.state) === "ChannelReady" &&
+        typeof channel.pubkey === "string" &&
+        normalizeFiberPubkey(channel.pubkey) === want,
+    );
   }
 }
 
@@ -247,59 +307,74 @@ export class FiberHub {
   }
 
   /**
-   * Create one hold invoice per player on the relay node. Each player's node
-   * pays its invoice. The match waits until both are Received.
+   * Open one normal invoice per seat. Each player's node pays it with
+   * sendPayment (TLC). Match starts once both invoices are Paid.
+   * `onInvoices` runs as soon as addresses exist so clients can pay.
    */
-  async lock(matchId: string, amount: bigint, left: FiberSeat, right: FiberSeat): Promise<HeldPair> {
+  async lock(
+    matchId: string,
+    amount: bigint,
+    left: FiberSeat,
+    right: FiberSeat,
+    leftPubkey: string,
+    rightPubkey: string,
+    onInvoices?: (pair: StakePair) => void,
+  ): Promise<StakePair> {
     if (left === right) throw new FiberError("The two players resolved to the same Fiber seat.");
-    const leftSecret = newPreimage();
-    const rightSecret = newPreimage();
-    let leftInvoice: HoldInvoice | null = null;
-    let rightInvoice: HoldInvoice | null = null;
-    try {
-      leftInvoice = await this.relay.newHoldInvoice(
-        amount,
-        `DualDive ${matchId} seat ${left}`,
-        leftSecret,
-        this.options.expirySeconds,
-        this.options.currency,
-      );
-      rightInvoice = await this.relay.newHoldInvoice(
-        amount,
-        `DualDive ${matchId} seat ${right}`,
-        rightSecret,
-        this.options.expirySeconds,
-        this.options.currency,
-      );
-      await this.relay.waitStatus(leftInvoice.paymentHash, "Received", 30);
-      await this.relay.waitStatus(rightInvoice.paymentHash, "Received", 30);
-      return { left: leftInvoice, right: rightInvoice, leftSeat: left, rightSeat: right };
-    } catch (err) {
-      await Promise.allSettled([
-        leftInvoice ? this.relay.cancelInvoice(leftInvoice.paymentHash) : Promise.resolve(),
-        rightInvoice ? this.relay.cancelInvoice(rightInvoice.paymentHash) : Promise.resolve(),
-      ]);
-      throw err;
+    const leftKey = normalizeFiberPubkey(leftPubkey);
+    const rightKey = normalizeFiberPubkey(rightPubkey);
+    if (leftKey === rightKey) {
+      throw new FiberError("Both players resolved to the same Fiber node pubkey.");
     }
+    if (!(await this.relay.hasReadyChannel(leftKey))) {
+      throw new FiberError(`No ChannelReady seat for player ${left} (${leftKey.slice(0, 16)}…).`);
+    }
+    if (!(await this.relay.hasReadyChannel(rightKey))) {
+      throw new FiberError(`No ChannelReady seat for player ${right} (${rightKey.slice(0, 16)}…).`);
+    }
+    const leftInvoice = await this.relay.newInvoice(
+      amount,
+      `DualDive ${matchId} seat ${left}`,
+      this.options.expirySeconds,
+      this.options.currency,
+    );
+    const rightInvoice = await this.relay.newInvoice(
+      amount,
+      `DualDive ${matchId} seat ${right}`,
+      this.options.expirySeconds,
+      this.options.currency,
+    );
+    const pair: StakePair = {
+      left: leftInvoice,
+      right: rightInvoice,
+      leftSeat: left,
+      rightSeat: right,
+      leftPubkey: leftKey,
+      rightPubkey: rightKey,
+      amount,
+    };
+    onInvoices?.(pair);
+    const attempts = this.options.waitAttempts ?? 90;
+    await this.relay.waitStatus(leftInvoice.paymentHash, "Paid", attempts);
+    await this.relay.waitStatus(rightInvoice.paymentHash, "Paid", attempts);
+    return pair;
   }
 
   /**
-   * The loser paid `loser` and the winner paid `winner`. Settle the loser's
-   * payment so that stake stays in the relay. Cancel the winner's payment so
-   * their own stake returns. Then pay the captured stake from the relay balance.
+   * Both stakes already sit in the relay balance. Keysend the pot (2× stake) to
+   * the winner's Fiber node over their channel.
    */
-  async award(pair: HeldPair, winnerSeat: FiberSeat): Promise<void> {
-    const winnerPaid = pair.leftSeat === winnerSeat ? pair.left : pair.right;
-    const loserPaid = pair.leftSeat === winnerSeat ? pair.right : pair.left;
-    await this.relay.settleInvoice(loserPaid.paymentHash, loserPaid.preimage);
-    await this.relay.cancelInvoice(winnerPaid.paymentHash);
-    await this.relay.sendPayment(payoutInvoice(winnerSeat));
+  async award(pair: StakePair, winnerSeat: FiberSeat): Promise<void> {
+    const pubkey = winnerSeat === pair.leftSeat ? pair.leftPubkey : pair.rightPubkey;
+    if (!pubkey) throw new FiberError("Winner Fiber pubkey is missing for payout.");
+    await this.relay.sendKeysend(pubkey, pair.amount * 2n);
   }
 
-  async refund(pair: HeldPair): Promise<void> {
+  /** Keysend each seat's stake back over their channel. */
+  async refund(pair: StakePair): Promise<void> {
     const results = await Promise.allSettled([
-      this.relay.cancelInvoice(pair.left.paymentHash),
-      this.relay.cancelInvoice(pair.right.paymentHash),
+      this.relay.sendKeysend(pair.leftPubkey, pair.amount),
+      this.relay.sendKeysend(pair.rightPubkey, pair.amount),
     ]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed && failed.status === "rejected") {

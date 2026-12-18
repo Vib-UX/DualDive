@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
 import type WebSocket from "ws";
-import { FiberHub, FiberNode, formatCkb, newPreimage, parseAmount, payoutInvoice } from "./fiber.js";
+import { FiberHub, FiberNode, formatCkb, parseAmount, payoutInvoice } from "./fiber.js";
 import { RelayStore } from "./store.js";
 import type { DualdiveId, ServerMessage } from "./types.js";
 
 const A = "conn_fiber_a" as DualdiveId;
 const B = "conn_fiber_b" as DualdiveId;
+/** Valid 33-byte compressed test pubkeys (hex). */
+const PUB_A = "02" + "11".repeat(32);
+const PUB_B = "03" + "22".repeat(32);
 
 interface InvoiceRow {
   paymentHash: string;
@@ -18,7 +22,7 @@ interface InvoiceRow {
 
 interface RpcCall {
   method: string;
-  params?: Record<string, string>;
+  params?: Record<string, string | boolean | undefined>;
 }
 
 function listen(server: Server): Promise<number> {
@@ -55,52 +59,54 @@ async function waitFor(read: () => boolean, timeoutMs = 2000): Promise<void> {
   }
 }
 
-/** One relay fnn. Player payments show up as Received, except a seat that has no route. */
+/** One relay fnn. Player TLC payments settle as Paid, except a seat that has no route. */
 function mockRelay(failPay: "a" | "b" | null = null) {
   const invoices = new Map<string, InvoiceRow>();
   const calls: RpcCall[] = [];
 
-  function handle(method: string, params?: Record<string, string>) {
+  function handle(method: string, params?: Record<string, string | boolean | undefined>) {
     calls.push({ method, params });
     if (method === "new_invoice") {
-      const paymentHash = params?.payment_hash ?? "";
+      assert.equal(params?.payment_hash, undefined);
+      assert.equal(params?.hash_algorithm, undefined);
+      const paymentHash = `0x${randomBytes(32).toString("hex")}`;
       const address = `fibt1${paymentHash.slice(2, 14)}`;
       invoices.set(paymentHash, {
         paymentHash,
         address,
         status: "Open",
-        description: params?.description ?? "",
+        description: String(params?.description ?? ""),
       });
-      return { invoice_address: address };
+      return { invoice_address: address, payment_hash: paymentHash };
     }
     if (method === "send_payment") {
-      return { payment_hash: params?.invoice ?? "", status: "Success" };
+      if (params?.keysend) {
+        return {
+          payment_hash: `0x${randomBytes(32).toString("hex")}`,
+          status: "Success",
+        };
+      }
+      return { payment_hash: String(params?.invoice ?? ""), status: "Success" };
+    }
+    if (method === "get_payment") {
+      return { status: "Success", payment_hash: params?.payment_hash };
     }
     if (method === "get_invoice") {
       const row = invoices.get(params?.payment_hash ?? "");
       if (!row) return { error: { code: 1, message: "invoice not found" } };
       const seat = row.description.includes("seat b") ? "b" : "a";
       if (failPay === seat) return { error: { code: 1, message: "no route" } };
-      if (row.status === "Open") row.status = "Received";
+      if (row.status === "Open") row.status = "Paid";
       return { invoice_address: row.address, status: row.status };
     }
-    if (method === "settle_invoice") {
-      const row = invoices.get(params?.payment_hash ?? "");
-      if (!row) return { error: { code: 1, message: "invoice not found" } };
-      if (row.status !== "Received") return { error: { code: 1, message: "InvoiceStillOpen" } };
-      row.status = "Paid";
-      return {};
-    }
-    if (method === "cancel_invoice") {
-      const row = invoices.get(params?.payment_hash ?? "");
-      if (!row) return { error: { code: 1, message: "invoice not found" } };
-      row.status = "Cancelled";
-      return { invoice_address: row.address, status: "Cancelled" };
+    if (method === "settle_invoice" || method === "cancel_invoice") {
+      return { error: { code: 1, message: `unexpected ${method}` } };
     }
     if (method === "list_channels") {
       return {
         channels: [
-          { state: "ChannelReady", local_balance: "0x5f5e100" },
+          { state: "ChannelReady", local_balance: "0x5f5e100", pubkey: PUB_A },
+          { state: "ChannelReady", local_balance: "0x5f5e100", pubkey: PUB_B },
           { state: { type: "NegotiatingFunding" }, local_balance: "0xff" },
         ],
       };
@@ -136,7 +142,7 @@ async function hubFor(failPay: "a" | "b" | null = null) {
   const port = await listen(mock.server);
   const hub = new FiberHub(new FiberNode(`http://127.0.0.1:${port}`, { pauseMs: 0 }), {
     currency: "Fibt",
-    stakeShannon: 10_000_000_000n,
+    stakeShannon: 100_000_000n,
     expirySeconds: 3600,
   });
   return {
@@ -148,15 +154,24 @@ async function hubFor(failPay: "a" | "b" | null = null) {
   };
 }
 
-function hello(store: RelayStore, sock: ReturnType<typeof fakeSocket>, id: DualdiveId, name: string) {
+function hello(
+  store: RelayStore,
+  sock: ReturnType<typeof fakeSocket>,
+  id: DualdiveId,
+  name: string,
+  fiberPubkey: string,
+) {
   store.add(sock.ws);
-  store.handle(sock.ws, JSON.stringify({ type: "hello", identity: { id, displayName: name, host: "cursor" } }));
+  store.handle(
+    sock.ws,
+    JSON.stringify({
+      type: "hello",
+      identity: { id, displayName: name, host: "cursor", fiberPubkey },
+    }),
+  );
 }
 
-test("a preimage hashes to the payment hash Fiber will check", () => {
-  const secret = newPreimage();
-  assert.match(secret.preimage, /^0x[0-9a-f]{64}$/);
-  assert.match(secret.paymentHash, /^0x[0-9a-f]{64}$/);
+test("ckb formatting and payout invoice tags", () => {
   assert.equal(formatCkb(1_000_000n), "0.01 CKB");
   assert.equal(formatCkb(100_000_000n), "1 CKB");
   assert.equal(parseAmount("0x3e8"), 1000n);
@@ -168,27 +183,29 @@ test("spendable balance ignores channels that are not ready", async () => {
   const port = await listen(mock.server);
   try {
     const node = new FiberNode(`http://127.0.0.1:${port}`);
-    assert.equal(await node.spendable(), 100_000_000n);
+    // Two ChannelReady seats in the mock (PUB_A + PUB_B), each 1 CKB.
+    assert.equal(await node.spendable(), 200_000_000n);
   } finally {
     await close(mock.server);
   }
 });
 
-test("a flappy win captures the loser stake, refunds the winner, and pays them from the relay", async () => {
+test("a flappy win pays the pot from the relay after both stakes settle", async () => {
   const fiber = await hubFor();
   try {
     const store = new RelayStore({ fiber: fiber.hub });
     const ada = fakeSocket();
     const bob = fakeSocket();
-    hello(store, ada, A, "ada");
-    hello(store, bob, B, "bob");
+    hello(store, ada, A, "ada", PUB_A);
+    hello(store, bob, B, "bob", PUB_B);
     store.handle(ada.ws, JSON.stringify({ type: "flappy_join" }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_join" }));
     await waitFor(() => ada.sent.some((msg) => msg.type === "flappy" && msg.flappy.status === "playing"));
-    const paidIn = fiber.calls.filter((call) => call.method === "send_payment");
-    assert.equal(paidIn.length, 0);
+    assert.equal(fiber.calls.filter((call) => call.method === "send_payment").length, 0);
     const start = [...ada.sent].reverse().find((msg) => msg.type === "flappy" && msg.flappy.status === "playing");
     assert.ok(start && start.type === "flappy");
+    assert.ok(ada.sent.some((msg) => msg.type === "stake_invoice"));
+    assert.ok(bob.sent.some((msg) => msg.type === "stake_invoice"));
     store.handle(ada.ws, JSON.stringify({ type: "flappy_score", contestId: start.flappy.id, score: 4 }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_score", contestId: start.flappy.id, score: 2 }));
     await waitFor(() => ada.sent.some((msg) => msg.type === "bank" && msg.bank.ledger.length > 0));
@@ -196,38 +213,36 @@ test("a flappy win captures the loser stake, refunds the winner, and pays them f
     const created = fiber.calls.filter((call) => call.method === "new_invoice");
     assert.equal(created.length, 2);
     assert.equal(created[0]?.params?.currency, "Fibt");
-    assert.equal(created[0]?.params?.hash_algorithm, "sha256");
-    assert.equal(created[0]?.params?.amount, "0x2540be400");
-    assert.equal(created[1]?.params?.amount, "0x2540be400");
-    const adaHash = created.find((call) => call.params?.description?.includes("seat a"))?.params?.payment_hash;
-    const bobHash = created.find((call) => call.params?.description?.includes("seat b"))?.params?.payment_hash;
-    const settled = fiber.calls.find((call) => call.method === "settle_invoice");
-    const cancelled = fiber.calls.find((call) => call.method === "cancel_invoice" && call.params?.payment_hash === adaHash);
-    assert.equal(settled?.params?.payment_hash, bobHash);
-    assert.equal(settled?.params?.payment_preimage?.length, 66);
-    assert.ok(cancelled);
+    assert.equal(created[0]?.params?.amount, "0x5f5e100");
+    assert.equal(created[1]?.params?.amount, "0x5f5e100");
+    assert.equal(created[0]?.params?.payment_hash, undefined);
+    assert.equal(created[0]?.params?.hash_algorithm, undefined);
+    assert.equal(fiber.calls.filter((call) => call.method === "settle_invoice").length, 0);
+    assert.equal(fiber.calls.filter((call) => call.method === "cancel_invoice").length, 0);
     const payout = fiber.calls.filter((call) => call.method === "send_payment");
     assert.equal(payout.length, 1);
-    assert.equal(payout[0]?.params?.invoice, payoutInvoice("a"));
+    assert.equal(payout[0]?.params?.keysend, true);
+    assert.equal(payout[0]?.params?.target_pubkey, PUB_A);
+    assert.equal(payout[0]?.params?.amount, "0xbebc200");
 
     const bank = [...ada.sent].reverse().find((msg) => msg.type === "bank");
     assert.ok(bank && bank.type === "bank");
     assert.equal(bank.bank.ledger[0]?.you, "won");
-    assert.match(bank.bank.ledger[0]?.line ?? "", /100 CKB/);
+    assert.match(bank.bank.ledger[0]?.line ?? "", /1 CKB/);
     assert.equal(bank.bank.depositChain, "Fiber");
   } finally {
     await fiber.stop();
   }
 });
 
-test("a drawn flappy cancels both stakes on the relay", async () => {
+test("a drawn flappy refunds both stakes over the channels", async () => {
   const fiber = await hubFor();
   try {
     const store = new RelayStore({ fiber: fiber.hub });
     const ada = fakeSocket();
     const bob = fakeSocket();
-    hello(store, ada, A, "ada");
-    hello(store, bob, B, "bob");
+    hello(store, ada, A, "ada", PUB_A);
+    hello(store, bob, B, "bob", PUB_B);
     store.handle(ada.ws, JSON.stringify({ type: "flappy_join" }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_join" }));
     await waitFor(() => ada.sent.some((msg) => msg.type === "flappy" && msg.flappy.status === "playing"));
@@ -235,12 +250,13 @@ test("a drawn flappy cancels both stakes on the relay", async () => {
     assert.ok(start && start.type === "flappy");
     store.handle(ada.ws, JSON.stringify({ type: "flappy_score", contestId: start.flappy.id, score: 1 }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_score", contestId: start.flappy.id, score: 1 }));
-    await waitFor(() => fiber.calls.filter((call) => call.method === "cancel_invoice").length >= 2);
+    await waitFor(() => fiber.calls.filter((call) => call.method === "send_payment").length >= 2);
     assert.equal(fiber.calls.filter((call) => call.method === "settle_invoice").length, 0);
-    assert.equal(fiber.calls.filter((call) => call.method === "send_payment").length, 0);
-    const cancels = fiber.calls.filter((call) => call.method === "cancel_invoice");
-    assert.equal(cancels.length, 2);
-    await waitFor(() => ada.sent.some((msg) => msg.type === "bank" && /cancelled/i.test(msg.bank.note)));
+    assert.equal(fiber.calls.filter((call) => call.method === "cancel_invoice").length, 0);
+    const refunds = fiber.calls.filter((call) => call.method === "send_payment");
+    assert.equal(refunds.length, 2);
+    assert.ok(refunds.every((call) => call.params?.keysend === true));
+    await waitFor(() => ada.sent.some((msg) => msg.type === "bank" && /cancelled|refund/i.test(msg.bank.note)));
   } finally {
     await fiber.stop();
   }
@@ -252,8 +268,8 @@ test("a match does not start when a player's payment has no route", async () => 
     const store = new RelayStore({ fiber: fiber.hub });
     const ada = fakeSocket();
     const bob = fakeSocket();
-    hello(store, ada, A, "ada");
-    hello(store, bob, B, "bob");
+    hello(store, ada, A, "ada", PUB_A);
+    hello(store, bob, B, "bob", PUB_B);
     store.handle(ada.ws, JSON.stringify({ type: "flappy_join" }));
     store.handle(bob.ws, JSON.stringify({ type: "flappy_join" }));
     await waitFor(() => bob.sent.some((msg) => msg.type === "error" && /no route/.test(msg.message)));

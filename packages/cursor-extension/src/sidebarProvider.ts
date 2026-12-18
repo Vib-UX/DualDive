@@ -428,6 +428,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     const status = await fetchFiberChannelStatus();
     this.lastFiberStatus = status;
     this.postFiberStatus(status);
+    // Prefer the local WASM pubkey from the demo page; fall back to discovered peer.
+    try {
+      const response = await fetch("http://127.0.0.1:4180/api/local-fiber-pubkey");
+      const body = (await response.json()) as { pubkey?: string | null };
+      const local = body.pubkey?.trim();
+      if (local) this.bridge.setFiberPubkey(local);
+      else if (status.pubkey) this.bridge.setFiberPubkey(status.pubkey);
+    } catch {
+      if (status.pubkey) this.bridge.setFiberPubkey(status.pubkey);
+    }
   }
 
   private postFiberStatus(status: FiberChannelStatus) {

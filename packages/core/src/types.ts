@@ -10,6 +10,8 @@ export interface DualdiveIdentity {
   walletAddress?: `0x${string}`;
   chainId?: number;
   owner?: string;
+  /** Browser/WASM Fiber node pubkey for match stake lock and keysend payout. */
+  fiberPubkey?: string;
 }
 
 export interface PeerInfo {

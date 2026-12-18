@@ -10,6 +10,8 @@ export interface DualdiveIdentity {
   chainId?: number;
   /** Same value for every socket of one person on one machine. */
   owner?: string;
+  /** Browser/WASM Fiber node pubkey (33-byte compressed hex). Used for stake payouts. */
+  fiberPubkey?: string;
 }
 
 export interface PeerInfo {
@@ -150,7 +152,8 @@ export type ClientMessage =
   | { type: "snake_leave" }
   | { type: "flappy_join"; prompt?: string; model?: string; promptId?: string }
   | { type: "flappy_score"; contestId: string; score: number }
-  | { type: "rematch"; game: "chess" | "flappy" };
+  | { type: "rematch"; game: "chess" | "flappy" }
+  | { type: "fiber_pubkey"; pubkey: string };
 
 export interface RematchOffer {
   game: "chess" | "flappy";
@@ -252,7 +255,16 @@ export type ServerMessage =
     }
   | { type: "flappy"; flappy: FlappyView }
   | { type: "rematch"; offer: RematchOffer | null }
-  | { type: "snake"; match: SnakeState };
+  | { type: "snake"; match: SnakeState }
+  | {
+      type: "stake_invoice";
+      matchId: string;
+      invoiceAddress: string;
+      paymentHash: string;
+      amountShannon: string;
+      /** Human-readable stake for the battle terminal log. */
+      amountCkb: string;
+    };
 
 export interface PresenceSnapshot {
   peers: PeerInfo[];

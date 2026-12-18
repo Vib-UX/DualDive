@@ -8,6 +8,8 @@ export interface DualdiveIdentity {
   walletAddress?: `0x${string}`;
   chainId?: number;
   owner?: string;
+  /** Local WASM Fiber node pubkey for stake lock / keysend payout. */
+  fiberPubkey?: string;
 }
 
 export interface PeerInfo {
@@ -176,6 +178,14 @@ export type ServerMessage =
     }
   | { type: "snake"; match: SnakeState }
   | { type: "flappy"; flappy: FlappyView }
+  | {
+      type: "stake_invoice";
+      matchId: string;
+      invoiceAddress: string;
+      paymentHash: string;
+      amountShannon: string;
+      amountCkb: string;
+    }
   | { type: "rematch"; offer: RematchOffer | null };
 
 export interface UiState {

@@ -351,6 +351,21 @@ export class RelayBridge {
         if (msg.flappy.status === "done") this.lastGame = "flappy";
         if (msg.flappy.status === "playing" && this.rematch?.game === "flappy") this.rematch = null;
         break;
+      case "stake_invoice": {
+        // Match lock: open the battle terminal so the local WASM node pays this invoice.
+        const params = new URLSearchParams({
+          autostake: "1",
+          invoice: msg.invoiceAddress,
+        });
+        void Promise.all([import("./battleMatch"), import("./demoServer")])
+          .then(([{ openBattleTerminalInIde }, { ensureDemoServer }]) =>
+            ensureDemoServer().then(() =>
+              openBattleTerminalInIde(`http://127.0.0.1:4180/?${params.toString()}`),
+            ),
+          )
+          .catch(() => undefined);
+        break;
+      }
       case "rematch":
         this.rematch = msg.offer;
         break;
@@ -541,6 +556,25 @@ export class RelayBridge {
 
   snakeLeave() {
     this.send({ type: "snake_leave" });
+  }
+
+  /** Announce the local WASM Fiber pubkey so match lock / keysend payout can route. */
+  setFiberPubkey(pubkey: string): void {
+    const normalized = pubkey.trim().replace(/^0x/i, "").toLowerCase();
+    if (!/^[0-9a-f]{66}$/.test(normalized)) return;
+    if (this.me.fiberPubkey === normalized) {
+      this.send({ type: "fiber_pubkey", pubkey: normalized });
+      return;
+    }
+    this.me.fiberPubkey = normalized;
+    const path = join(homedir(), ".dualdive", "cursor-extension", `identity-${this.me.id.slice(5)}.json`);
+    try {
+      writeFileSync(path, JSON.stringify(this.me, null, 2));
+    } catch {
+      // Identity file is best-effort; the live hello still carries the pubkey.
+    }
+    this.send({ type: "hello", identity: this.me });
+    this.send({ type: "fiber_pubkey", pubkey: normalized });
   }
 
   setPlayer(wallet: `0x${string}`, chainId: number) {

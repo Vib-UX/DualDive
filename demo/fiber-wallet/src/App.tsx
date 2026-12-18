@@ -43,10 +43,16 @@ export function App() {
   const [channelId, setChannelId] = useState("");
   const [nodePhase, setNodePhase] = useState<NodePhase>("booting");
   const [relayPubkey, setRelayPubkey] = useState(
-    () => localStorage.getItem("dualdive-demo-relay-pubkey") || DEFAULT_RELAY_PUBKEY,
+    () =>
+      localStorage.getItem("dualdive-demo-relay-pubkey") ||
+      localStorage.getItem("connect-demo-relay-pubkey") ||
+      DEFAULT_RELAY_PUBKEY,
   );
   const [relayAddress, setRelayAddress] = useState(
-    () => localStorage.getItem("dualdive-demo-relay-address") || DEFAULT_RELAY_WS,
+    () =>
+      localStorage.getItem("dualdive-demo-relay-address") ||
+      localStorage.getItem("connect-demo-relay-address") ||
+      DEFAULT_RELAY_WS,
   );
   const [showRelay, setShowRelay] = useState(false);
   const [feed, setFeed] = useState<ActivityEvent[]>([]);
@@ -117,8 +123,16 @@ export function App() {
   useEffect(() => {
     let alive = true;
     const relay = {
-      pubkey: (localStorage.getItem("dualdive-demo-relay-pubkey") || DEFAULT_RELAY_PUBKEY).trim(),
-      address: (localStorage.getItem("dualdive-demo-relay-address") || DEFAULT_RELAY_WS).trim(),
+      pubkey: (
+        localStorage.getItem("dualdive-demo-relay-pubkey") ||
+        localStorage.getItem("connect-demo-relay-pubkey") ||
+        DEFAULT_RELAY_PUBKEY
+      ).trim(),
+      address: (
+        localStorage.getItem("dualdive-demo-relay-address") ||
+        localStorage.getItem("connect-demo-relay-address") ||
+        DEFAULT_RELAY_WS
+      ).trim(),
     };
     if (!pageBoot) {
       pageBoot = bootFiber(relay, (line) => {
@@ -133,6 +147,12 @@ export function App() {
       setFiber(session.fiber);
       setPubkey(session.pubkey);
       setNodePhase("online");
+      // Publish local WASM pubkey for the Cursor extension / matchmaking relay payouts.
+      void fetch("/api/local-fiber-pubkey", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pubkey: session.pubkey }),
+      }).catch(() => undefined);
       const channel = await channelBalances(session.fiber, session.pubkey);
       if (!alive) return;
       showChannel(channel, session.pubkey);
@@ -140,6 +160,41 @@ export function App() {
       const activity = await loadActivityFeed(session.fiber, session.pubkey, relay.pubkey);
       if (!alive) return;
       setFeed(activity);
+
+      // Cursor extension opens /?autostake=1&invoice=… so the WASM node pays the relay
+      // (player → relay). Never keysend from the relay to the player.
+      const pageParams = new URLSearchParams(window.location.search);
+      const wantsStake = pageParams.has("autostake");
+      const stakeInvoice = pageParams.get("invoice") || undefined;
+      if (wantsStake) {
+        window.history.replaceState({}, "", window.location.pathname || "/");
+        if (channel) {
+          try {
+            setLogText((prev) => `${prev}\nAutostake: sending 1 CKB TLC to the relay…`);
+            const event = await payStake(
+              session.fiber,
+              session.pubkey,
+              relay.pubkey,
+              (line) => {
+                setLogText((prev) => `${prev}\n${line}`);
+              },
+              stakeInvoice,
+            );
+            if (!alive) return;
+            setFeed((prev) => [event, ...prev.filter((item) => item.id !== event.id)]);
+            await refreshBalances(session.fiber, session.pubkey);
+          } catch (error) {
+            if (alive) {
+              setLogText(
+                (prev) =>
+                  `${prev}\nAutostake failed: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+          }
+        } else {
+          setLogText((prev) => `${prev}\nAutostake skipped: no ChannelReady on this node.`);
+        }
+      }
     }).catch((error) => {
       if (alive) {
         setNodePhase("error");
@@ -162,14 +217,20 @@ export function App() {
   }
 
   async function startAndOpen() {
+    if (channelReady) {
+      log("ChannelReady — CKB channel is live. No JoyID/EVM wallet needed to play or stake.");
+      return;
+    }
     if (!signer) {
-      log("DualDive a wallet first.");
+      log("Open a CKB wallet (JoyID) to fund a new channel. Once ChannelReady, play uses the Fiber channel — not an EVM wallet.");
       return;
     }
     setBusy(true);
     try {
       localStorage.setItem("dualdive-demo-relay-pubkey", relayPubkey.trim());
       localStorage.setItem("dualdive-demo-relay-address", relayAddress.trim());
+      localStorage.setItem("connect-demo-relay-pubkey", relayPubkey.trim());
+      localStorage.setItem("connect-demo-relay-address", relayAddress.trim());
       const session = await prepareFiber(fiber, pubkey, {
         pubkey: relayPubkey.trim(),
         address: relayAddress.trim(),
@@ -231,8 +292,16 @@ export function App() {
           />
           <StatusPill
             label="Wallet"
-            value={walletReady ? (wallet?.name ?? "connected") : "needed"}
-            tone={walletReady ? "ok" : "idle"}
+            value={
+              channelReady
+                ? walletReady
+                  ? (wallet?.name ?? "connected")
+                  : "optional"
+                : walletReady
+                  ? (wallet?.name ?? "connected")
+                  : "needed to open"
+            }
+            tone={channelReady || walletReady ? "ok" : "idle"}
           />
           <StatusPill
             label="Node"
@@ -308,7 +377,7 @@ export function App() {
             Open 3000 CKB channel
           </button>
           <button type="button" onClick={() => void stake()} disabled={busy || !fiber || !channelReady}>
-            Send 100 CKB stake
+            Send 1 CKB stake
           </button>
         </div>
       </section>
