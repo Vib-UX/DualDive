@@ -1,0 +1,24 @@
+{
+  "name": "dualdive",
+  "private": true,
+  "version": "0.1.0",
+  "description": "dual dive. p2p battle arena during the agent wait over fiber network. winner takes the prompt cost.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4180 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@ckb-ccc/ccc": "1.3.9",
+    "@ckb-ccc/connector-react": "2.3.2",
+    "@nervosnetwork/fiber-js": "0.10.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.2",
+    "vite": "^6.3.5"
+  }
+}
