@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DualDive Build with agents. Battle on Fiber.</title>
+    <meta
+      name="description"
+      content="DualDive is for the wait while agents keep building. Stake the prompt cost on Fiber. Settle on-channel."
+    />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:ital,wght@0,400;0,500;0,600;1,500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="mast">
+        <a class="brand" href="/">
+          <svg class="mark" width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="3.5" y="11" width="16" height="10" rx="5" stroke="currentColor" stroke-width="2.4" />
+            <rect x="12.5" y="11" width="16" height="10" rx="5" stroke="currentColor" stroke-width="2.4" />
+          </svg>
+          <span class="word">DualDive</span>
+        </a>
+        <nav class="nav">
+          <a href="#mechanism">The match</a>
+          <a href="#fiber">Fiber</a>
+          <a href="#install">Install</a>
+          <p class="chain">Nervos Fiber</p>
+        </nav>
+      </header>
+
+      <header class="hero">
+        <svg class="neural-field" viewBox="0 0 880 280" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="pulse-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#3de0ff" stop-opacity="0" />
+              <stop offset="50%" stop-color="#7aefff" stop-opacity="1" />
+              <stop offset="100%" stop-color="#5b8cff" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path class="axon" d="M40 160 C160 40, 280 240, 420 120 S640 40, 840 150" />
+          <path class="axon" d="M60 220 C200 260, 320 80, 480 180 S700 260, 820 100" />
+          <path class="axon" d="M90 80 C220 120, 340 40, 520 90 S720 200, 860 180" />
+          <path class="axon-pulse" d="M40 160 C160 40, 280 240, 420 120 S640 40, 840 150" />
+          <path class="axon-pulse delay" d="M60 220 C200 260, 320 80, 480 180 S700 260, 820 100" />
+          <path class="axon-pulse delay-2" d="M90 80 C220 120, 340 40, 520 90 S720 200, 860 180" />
+          <circle class="halo" cx="160" cy="92" r="14" />
+          <circle class="halo alt" cx="420" cy="120" r="18" />
+          <circle class="halo" cx="640" cy="72" r="12" />
+          <circle class="halo alt" cx="480" cy="180" r="16" />
+          <circle class="node soft" cx="160" cy="92" r="3.5" />
+          <circle class="node" cx="420" cy="120" r="4.5" />
+          <circle class="node soft" cx="640" cy="72" r="3" />
+          <circle class="node" cx="480" cy="180" r="4" />
+          <circle class="node soft" cx="820" cy="100" r="3.2" />
+          <circle class="node" cx="840" cy="150" r="3.8" />
+        </svg>
+
+        <div class="hero-top">
+          <div class="hero-copy">
+            <h1 class="lede">Build with agents.<br />Battle on Fiber.</h1>
+          </div>
+          <p class="wait" aria-label="Agent wait time">
+            <span class="clock" aria-hidden="true"><span class="core"></span></span>
+            <span>Agent wait</span>
+            <strong>3–4 min</strong>
+          </p>
+        </div>
+
+        <p class="sub">Stake the <em>prompt cost</em> on Fiber.</p>
+
+        <div class="reel-placeholder" aria-label="Video coming later">
+          <p class="reel-kicker">Demo reel</p>
+          <p class="reel-title">Videos coming later</p>
+          <p class="reel-note">Placeholder for looping product reels — Fiber topology and live sessions.</p>
+        </div>
+
+        <p class="deck">
+          Chess or Flappy over dual-funded Fiber channels while both agents keep working.
+          Prompt-cost stakes settle on-channel when the wait ends.
+        </p>
+
+        <ul class="games">
+          <li>
+            <span class="piece" aria-hidden="true">♞</span>
+            <strong>Chess</strong>
+            <span>Same board. You play the pieces.</span>
+          </li>
+          <li>
+            <span class="piece" aria-hidden="true">◈</span>
+            <strong>Flappy</strong>
+            <span>Same course. Higher score takes it.</span>
+          </li>
+        </ul>
+
+        <p class="stakes">
+          <b>The pot</b>
+          <span class="chip">prompt cost</span>
+          <span class="chip accent">2× stake</span>
+          <span class="chip">Fiber keysend</span>
+        </p>
+
+        <div class="cta-row">
+          <a
+            class="cta primary"
+            href="https://open-vsx.org/extension/dualdive/dualdive-ide"
+            rel="noopener noreferrer"
+            >Install dualdive-ide 0.1.8</a
+          >
+          <a class="cta ghost" href="#mechanism">How it settles</a>
+        </div>
+      </header>
+
+      <main>
+        <section id="mechanism" class="section reveal">
+          <p class="kicker">The match</p>
+          <h2>Prompt cost in. Settle out.</h2>
+          <p class="section-lede">
+            Stake what the prompt costs. When the wait ends, settlement moves
+            <em>twice that stake</em> on-channel.
+          </p>
+          <ol class="steps">
+            <li>
+              <span class="step-label">Stake</span>
+              <span class="step-body">Prompt cost locks into the relay over your channel.</span>
+            </li>
+            <li>
+              <span class="step-label">Battle</span>
+              <span class="step-body">Chess or Flappy while both agents keep working.</span>
+            </li>
+            <li>
+              <span class="step-label">Settle</span>
+              <span class="step-body"
+                ><em>Reward received</em> for the winner. <em>Stake paid to winner</em> for the
+                loser.</span
+              >
+            </li>
+          </ol>
+        </section>
+
+        <section id="fiber" class="section reveal">
+          <p class="kicker">Under the board</p>
+          <h2>Lightning-style channels on Fiber</h2>
+          <p class="section-lede">
+            Dual-funded Nervos Fiber channels to a relay hub — like Lightning, without an L1 send per
+            move.
+          </p>
+          <div class="topo" role="img" aria-label="IDE to WASM to relay to WASM to IDE topology">
+            <div class="topo-row">
+              <span>Your IDE</span>
+              <i></i>
+              <span>WASM Fiber</span>
+              <i class="thick"></i>
+              <span class="hub-label">Relay</span>
+              <i class="thick"></i>
+              <span>Their WASM</span>
+              <i></i>
+              <span>Their IDE</span>
+            </div>
+            <p class="topo-note">Matchmaking over WebSocket. Pot paid by keysend. Clear ledger labels.</p>
+          </div>
+        </section>
+
+        <section id="install" class="section reveal">
+          <p class="kicker">Get it</p>
+          <h2>Install DualDive</h2>
+          <p class="section-lede">
+            <strong>dualdive-ide 0.1.8</strong> on Open VSX — needs a Fiber relay and a local channel.
+          </p>
+
+          <div class="store-badges" aria-label="Download and install">
+            <a
+              class="store-badge cursor-badge"
+              href="https://open-vsx.org/extension/dualdive/dualdive-ide"
+              rel="noopener noreferrer"
+            >
+              <svg class="badge-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect width="24" height="24" rx="5" fill="#1a1a1a" />
+                <path
+                  fill="#F7F7F4"
+                  d="M7.2 7.1h3.1c2.35 0 3.85 1.35 3.85 3.35 0 2.05-1.55 3.4-3.9 3.4H9.45V17H7.2V7.1zm2.25 1.85v2.95h.85c1.15 0 1.8-.55 1.8-1.5s-.65-1.45-1.85-1.45h-.8z"
+                />
+              </svg>
+              <span class="badge-copy">
+                <span class="badge-kicker">Cursor · Open VSX</span>
+                <span class="badge-title">dualdive-ide 0.1.8</span>
+              </span>
+            </a>
+
+            <a
+              class="store-badge ovsx-badge"
+              href="https://open-vsx.org/extension/dualdive/dualdive-ide"
+              rel="noopener noreferrer"
+            >
+              <svg class="badge-logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <rect width="32" height="32" rx="6" fill="#2B2B2B" />
+                <path fill="#C3E88D" d="M8 22V10h3.2l4.1 7.2V10H19v12h-3.2l-4.1-7.2V22H8z" />
+              </svg>
+              <span class="badge-copy">
+                <span class="badge-kicker">Open VSX Registry</span>
+                <span class="badge-title">Install from marketplace</span>
+              </span>
+            </a>
+
+            <div class="store-badge coming-soon" aria-label="Codex — Coming soon">
+              <span class="badge-logo codex-mark" aria-hidden="true">Cx</span>
+              <span class="badge-copy">
+                <span class="badge-kicker">Codex</span>
+                <span class="badge-title">Coming soon</span>
+              </span>
+            </div>
+
+            <!-- TODO(claude): user started to mention Claude but was cut off — await their paste before wiring. -->
+            <div class="store-badge coming-soon todo-claude" aria-label="Claude — TODO">
+              <span class="badge-logo claude-mark" aria-hidden="true">Cl</span>
+              <span class="badge-copy">
+                <span class="badge-kicker">Claude</span>
+                <span class="badge-title">TODO — awaiting details</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- TODO: user will share a command to add here — do not invent one. -->
+          <div class="command-slot" hidden data-pending-command="true"></div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p><span class="brand-inline">DualDive</span> — build in parallel, wait together.</p>
+        <p>
+          <a href="https://open-vsx.org/extension/dualdive/dualdive-ide" rel="noopener noreferrer"
+            >Open VSX</a
+          >
+          · Nervos Fiber · Cursor / VS Code
+        </p>
+      </footer>
+    </div>
+
+    <script src="./main.js"></script>
+  </body>
+</html>
