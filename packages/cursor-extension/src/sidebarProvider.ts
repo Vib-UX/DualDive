@@ -11,7 +11,6 @@ import {
 import type { PromptLedger } from "./promptLedger";
 import { prizeFromPrompt } from "./promptLedger";
 import {
-  DEFAULT_BROWSER_PUBKEY,
   fetchFiberChannelStatus,
   type FiberChannelStatus,
 } from "./fiberStatus";
@@ -426,7 +425,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private lastFiberStatus: FiberChannelStatus | undefined;
 
   private async refreshFiberStatus(): Promise<void> {
-    const status = await fetchFiberChannelStatus(DEFAULT_BROWSER_PUBKEY);
+    const status = await fetchFiberChannelStatus();
     this.lastFiberStatus = status;
     this.postFiberStatus(status);
   }

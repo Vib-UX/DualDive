@@ -16,7 +16,6 @@ import {
   waitStakeInvoicePaid,
 } from "./fiberRpc";
 import {
-  DEFAULT_BROWSER_PUBKEY,
   fetchFiberChannelStatus,
 } from "./fiberStatus";
 
@@ -102,7 +101,7 @@ export async function openBattleMatchOnPrompt(): Promise<BattleMatchResult> {
   }
   lastPromptMatchAt = now;
 
-  const status = await fetchFiberChannelStatus(DEFAULT_BROWSER_PUBKEY);
+  const status = await fetchFiberChannelStatus();
   const channelReady = !!status.connected && status.state === "ChannelReady";
   if (!channelReady) {
     const reason =
