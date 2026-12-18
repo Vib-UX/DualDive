@@ -1,19 +1,24 @@
 import { Fiber, randomSecretKey, type CkbJsonRpcTransaction, type Script } from "@nervosnetwork/fiber-js";
 
 export const DEFAULT_RELAY_PUBKEY =
-  "03f8f0250f8ca1c22e79708dc49f918a0c68812a9e32f2d315633deb826608a341";
+  "039355135b97c0e6bc6b566abee70d388804efd242ca0486f1b194871b288c8f23";
 export const DEFAULT_RELAY_WS =
-  "/ip4/127.0.0.1/tcp/8228/ws/p2p/QmabD6kBdoc8mqvBD7s1iptikgUbqGgwPnc5ktbs1gy1F7";
+  "/ip4/127.0.0.1/tcp/8228/ws/p2p/QmUsGtYQpiR8BGqjt8v4NS67xGF9ZesQZboXZmr1RjHyge";
 const PLAYER_CKB = 3_000n * 100_000_000n;
 const RELAY_CKB = 3_000n * 100_000_000n;
-const STAKE_CKB = 100n * 100_000_000n;
+/** Match stake in shannons. Test: 1 CKB. Revert to `100n * 100_000_000n` for 100 CKB. */
+const STAKE_CKB = 1n * 100_000_000n; // 1 CKB = 0x5f5e100
 // Shannons per kiloweight. Fiber's default is 1000, the testnet pool minimum.
 // Wallet witnesses make the signed tx larger than that estimate, so 1000 paid 853
 // shannons when the pool required 873. 2000 leaves room for those witnesses.
 const FUNDING_FEE_RATE = 2_000n;
 const KEY_STORAGE = "dualdive-demo-fiber-key";
+/** Pre-rename keys. Prefer these when present so a rebrand does not mint a new pubkey. */
+const LEGACY_KEY_STORAGE = ["connect-demo-fiber-key"] as const;
 const DB_PREFIX_KEY = "dualdive-demo-fiber-db";
+const LEGACY_DB_PREFIX_KEYS = ["connect-demo-fiber-db"] as const;
 const ACTIVITY_STORAGE = "dualdive-demo-activity";
+const LEGACY_ACTIVITY_STORAGE = ["connect-demo-activity"] as const;
 
 export type ActivityKind =
   | "channel_opened"
@@ -33,13 +38,26 @@ export type ActivityEvent = {
   status?: string;
 };
 
-function activityKey(pubkey: string): string {
-  return `${ACTIVITY_STORAGE}:${pubkey.toLowerCase()}`;
+function activityKey(pubkey: string, prefix = ACTIVITY_STORAGE): string {
+  return `${prefix}:${pubkey.toLowerCase()}`;
+}
+
+function readActivityRaw(pubkey: string): string | null {
+  const current = localStorage.getItem(activityKey(pubkey));
+  if (current) return current;
+  for (const legacy of LEGACY_ACTIVITY_STORAGE) {
+    const raw = localStorage.getItem(activityKey(pubkey, legacy));
+    if (raw) {
+      localStorage.setItem(activityKey(pubkey), raw);
+      return raw;
+    }
+  }
+  return null;
 }
 
 export function loadStoredActivity(pubkey: string): ActivityEvent[] {
   try {
-    const raw = localStorage.getItem(activityKey(pubkey));
+    const raw = readActivityRaw(pubkey);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as ActivityEvent[];
     return Array.isArray(parsed) ? parsed : [];
@@ -85,14 +103,38 @@ export function formatCkb(shannons: bigint): string {
   return frac ? `${whole}.${frac} CKB` : `${whole} CKB`;
 }
 
-function fiberKey(): Uint8Array {
-  const saved = localStorage.getItem(KEY_STORAGE);
-  if (saved && /^[0-9a-f]{64}$/i.test(saved)) {
-    return Uint8Array.from(saved.match(/../g)!.map((byte) => Number.parseInt(byte, 16)));
+function isHexSecret(value: string | null | undefined): value is string {
+  return !!value && /^[0-9a-f]{64}$/i.test(value);
+}
+
+function persistFiberKeyHex(hex: string): void {
+  localStorage.setItem(KEY_STORAGE, hex);
+  for (const legacy of LEGACY_KEY_STORAGE) {
+    localStorage.setItem(legacy, hex);
   }
-  const created = randomSecretKey();
-  localStorage.setItem(KEY_STORAGE, [...created].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
-  return created;
+}
+
+function fiberKey(): Uint8Array {
+  // Legacy first: after the connect→dualdive rename, a fresh dualdive key would
+  // orphan the ChannelReady seat that still lives under connect-demo-fiber-key.
+  let hex: string | null = null;
+  for (const name of LEGACY_KEY_STORAGE) {
+    const legacy = localStorage.getItem(name);
+    if (isHexSecret(legacy)) {
+      hex = legacy;
+      break;
+    }
+  }
+  if (!hex) {
+    const current = localStorage.getItem(KEY_STORAGE);
+    if (isHexSecret(current)) hex = current;
+  }
+  if (!hex) {
+    const created = randomSecretKey();
+    hex = [...created].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  persistFiberKeyHex(hex);
+  return Uint8Array.from(hex.match(/../g)!.map((byte) => Number.parseInt(byte, 16)));
 }
 
 function browserConfig(fiber: Fiber, relayWs: string): string {
@@ -170,12 +212,33 @@ export async function ensureRelayConnected(
   throw new Error("The Fiber node is not connected to the relay, so the channel cannot open.");
 }
 
+function persistDatabasePrefix(prefix: string): void {
+  localStorage.setItem(DB_PREFIX_KEY, prefix);
+  for (const name of LEGACY_DB_PREFIX_KEYS) localStorage.setItem(name, prefix);
+}
+
 function currentDatabasePrefix(): string {
-  return localStorage.getItem(DB_PREFIX_KEY) || "dualdive-wallet-demo";
+  // Prefer a legacy prefix when present so a rename does not open an empty IndexedDB.
+  for (const name of LEGACY_DB_PREFIX_KEYS) {
+    const legacy = localStorage.getItem(name);
+    if (legacy) {
+      persistDatabasePrefix(legacy);
+      return legacy;
+    }
+  }
+  const current = localStorage.getItem(DB_PREFIX_KEY);
+  if (current) {
+    persistDatabasePrefix(current);
+    return current;
+  }
+  // Historical fiber-js default before the dualdive rename.
+  const resolved = "connect-wallet-demo";
+  persistDatabasePrefix(resolved);
+  return resolved;
 }
 
 function bumpDatabasePrefix(): void {
-  localStorage.setItem(DB_PREFIX_KEY, `dualdive-wallet-demo-${Date.now().toString(16)}`);
+  persistDatabasePrefix(`dualdive-wallet-demo-${Date.now().toString(16)}`);
 }
 
 export async function bootFiber(
@@ -292,22 +355,46 @@ async function clearPendingOpens(fiber: Fiber, ourPubkey: string): Promise<boole
   return stuck;
 }
 
+/** True when the offer is already past accept (auto-accept or a prior accept_channel). */
+function alreadyPastAccept(state: unknown): boolean {
+  const name = stateName(state);
+  return name !== "" && name !== "NegotiatingFunding" && name !== "Closed";
+}
+
 async function acceptRelaySide(ourPubkey: string, log: (line: string) => void): Promise<void> {
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     // Unaccepted offers live in to_be_accepted_channels and are omitted from
     // the default list. only_pending is the query that returns them.
     const listed = await relayRpc("list_channels", [{ only_pending: true }]);
-    const pending = (listed.channels ?? []).find((channel: { pubkey?: string; state?: unknown; channel_id?: string }) => {
-      return channel.pubkey === ourPubkey && stateName(channel.state) === "NegotiatingFunding";
+    const ours = (listed.channels ?? []).filter((channel: { pubkey?: string }) => {
+      return channel.pubkey === ourPubkey;
+    });
+    const advanced = ours.find((channel: { state?: unknown }) => alreadyPastAccept(channel.state));
+    if (advanced) {
+      log(`Relay already past accept (${stateName(advanced.state)}); skipping accept_channel.`);
+      return;
+    }
+    const pending = ours.find((channel: { state?: unknown; channel_id?: string }) => {
+      return stateName(channel.state) === "NegotiatingFunding" && channel.channel_id;
     });
     if (pending?.channel_id) {
       log(`Relay accepting ${pending.channel_id} with 3000 CKB.`);
-      await relayRpc("accept_channel", [{
-        temporary_channel_id: pending.channel_id,
-        funding_amount: hexAmount(RELAY_CKB),
-      }]);
-      return;
+      try {
+        await relayRpc("accept_channel", [{
+          temporary_channel_id: pending.channel_id,
+          funding_amount: hexAmount(RELAY_CKB),
+        }]);
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        // Auto-accept often wins the race; the temp-id slot is then gone.
+        if (/no channel with temp id/i.test(message)) {
+          log("Relay auto-accepted before our accept_channel; continuing.");
+          return;
+        }
+        throw error;
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
@@ -327,6 +414,9 @@ export async function openDualChannel(
 ): Promise<string> {
   await clearPendingOpens(fiber, pubkey);
   await ensureRelayConnected(fiber, relay, log);
+  // Accept runs in parallel with open. Never gate JoyID signing on it — relay
+  // auto-accept (or a lost race) makes accept_channel fail with "no channel with
+  // temp id" after openChannelWithExternalFunding already returned the unsigned tx.
   const accept = acceptRelaySide(pubkey, log);
   accept.catch((error) => {
     log(error instanceof Error ? error.message : String(error));
@@ -335,13 +425,12 @@ export async function openDualChannel(
   const opened = await fiber.openChannelWithExternalFunding({
     pubkey: relay.pubkey,
     funding_amount: hexAmount(PLAYER_CKB) as `0x${string}`,
-    public: false,
+    public: true,
     shutdown_script: funding.script,
     funding_lock_script: funding.script,
     funding_lock_script_cell_deps: funding.cellDeps,
     funding_fee_rate: hexAmount(FUNDING_FEE_RATE) as `0x${string}`,
   });
-  await accept;
   log("Wallet signing the funding transaction.");
   const signed = await funding.sign(opened.unsigned_funding_tx);
   const submitted = await fiber.submitSignedFundingTx({
@@ -405,16 +494,26 @@ export async function payStake(
   ourPubkey: string,
   relayPubkey: string,
   log: (line: string) => void,
+  /** When set (extension autostake), pay this relay invoice instead of minting a new one. */
+  invoiceAddress?: string,
 ): Promise<ActivityEvent> {
-  const invoice = await relayRpc("new_invoice", [{
-    amount: hexAmount(STAKE_CKB),
-    currency: "Fibt",
-    description: "dualdive stake test",
-    expiry: "0xe10",
-  }]);
-  log(`Paying relay invoice ${invoice.invoice_address}`);
+  let address = invoiceAddress?.trim() || "";
+  if (!address) {
+    const invoice = await relayRpc("new_invoice", [{
+      amount: hexAmount(STAKE_CKB),
+      currency: "Fibt",
+      description: "dualdive stake test",
+      expiry: "0xe10",
+    }]);
+    address = String(invoice.invoice_address || "");
+  }
+  if (!address) throw new Error("No relay invoice address for the stake.");
+  log(`Paying relay invoice ${address} (player → relay)`);
+
+  // Do not pass hop_hints with an invoice — Fiber rejects:
+  // "invoice does not support hop hints". Direct channels use the invoice alone.
   let paid = await fiber.sendPayment({
-    invoice: invoice.invoice_address,
+    invoice: address,
     timeout: "0x3c",
     max_fee_amount: "0x5f5e100",
   });

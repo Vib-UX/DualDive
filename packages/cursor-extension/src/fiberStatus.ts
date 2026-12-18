@@ -2,6 +2,7 @@
 
 import { fiberRpc } from "./fiberRpc";
 
+/** Browser WASM Fiber pubkey (localStorage dualdive-demo-fiber-key). Must match list_channels peer. */
 export const DEFAULT_BROWSER_PUBKEY =
   "020ea4a54363e369a75926c7939111edae819cb4ba2623a0ba91983d4c453f6ed4";
 
