@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { openBattleTerminalInIde } from "./battleMatch";
 import type { Credits } from "./credits";
 import type { GameId, PrefsStore } from "./prefs";
 import {
@@ -9,6 +10,11 @@ import {
 } from "./depositSigner";
 import type { PromptLedger } from "./promptLedger";
 import { prizeFromPrompt } from "./promptLedger";
+import {
+  DEFAULT_BROWSER_PUBKEY,
+  fetchFiberChannelStatus,
+  type FiberChannelStatus,
+} from "./fiberStatus";
 import { EVM_CHAINS, GAME_IDS, escrowAddressFor, isEvmAddress } from "./prefs";
 import { scrubBank, type RelayBridge } from "./relayBridge";
 import type { BankView, UiState } from "./types";
@@ -40,7 +46,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       enableScripts: true,
       localResourceRoots: [this.extensionUri],
     };
-    webviewView.webview.html = this.html(webviewView.webview);
 
     this.unsub?.();
     this.unsub = this.bridge.onChange((state, kind) => {
@@ -60,6 +65,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.unsubBank?.();
     this.unsubBank = this.bridge.onBank((view) => this.postBank(view));
 
+    // Register before assigning html so the webview's immediate `ready`
+    // message is not lost, then push Fiber status without waiting for a click.
     webviewView.webview.onDidReceiveMessage(async (msg) => {
       switch (msg.type) {
         case "join":
@@ -100,6 +107,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         case "refresh":
           this.bridge.poll();
           void this.publishEscrow();
+          void this.refreshFiberStatus();
           break;
         case "rematch":
           if (msg.game === "chess" || msg.game === "flappy")
@@ -120,6 +128,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           this.postBank(this.bridge.bank);
           this.postPrompts();
           void this.publishEscrow();
+          // Replay last status immediately (covers host→webview race), then refresh.
+          if (this.lastFiberStatus) this.postFiberStatus(this.lastFiberStatus);
+          void this.refreshFiberStatus();
+          break;
+        case "refreshFiber":
+          void this.refreshFiberStatus();
           break;
         case "claimBalance": {
           const prefs = this.prefs.get();
@@ -168,6 +182,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           ) {
             await vscode.env.openExternal(vscode.Uri.parse(href));
           }
+          break;
+        }
+        case "openBattleTerminal": {
+          // Must match Vite's --host 127.0.0.1 so localStorage/IndexedDB match.
+          // Open inside Cursor Simple Browser — not system Chrome.
+          await openBattleTerminalInIde("http://127.0.0.1:4180");
+          void this.refreshFiberStatus();
           break;
         }
         case "metamaskDeposit": {
@@ -274,6 +295,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       }
     });
 
+    webviewView.webview.html = this.html(webviewView.webview);
+
+    // Populate Fiber channel status as soon as the sidebar resolves — no
+    // "Connect to relay" click required. Also re-fetch when the view is shown.
+    void this.bootstrapSidebar();
+    webviewView.onDidChangeVisibility(() => {
+      if (webviewView.visible) void this.bootstrapSidebar();
+    });
+
     webviewView.onDidDispose(() => {
       this.unsub?.();
       this.unsubCredits?.();
@@ -283,6 +313,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       this.unsubBank = undefined;
       this.view = undefined;
     });
+  }
+
+  /** Push prefs/bank/prompts and Fiber RPC status into the webview. */
+  private async bootstrapSidebar(): Promise<void> {
+    this.postPrefs();
+    this.postBank(this.bridge.bank);
+    this.postPrompts();
+    this.postState(this.bridge.state);
+    void this.publishEscrow();
+    await this.refreshFiberStatus();
   }
 
   private async acceptDeposit(proof: {
@@ -380,6 +420,19 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   refresh() {
     if (this.view) this.postState(this.bridge.state);
+    void this.refreshFiberStatus();
+  }
+
+  private lastFiberStatus: FiberChannelStatus | undefined;
+
+  private async refreshFiberStatus(): Promise<void> {
+    const status = await fetchFiberChannelStatus(DEFAULT_BROWSER_PUBKEY);
+    this.lastFiberStatus = status;
+    this.postFiberStatus(status);
+  }
+
+  private postFiberStatus(status: FiberChannelStatus) {
+    this.view?.webview.postMessage({ type: "fiberStatus", status });
   }
 
   private postState(state: UiState) {
@@ -432,19 +485,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .mono { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: 0.75; }
     .me { font-size: 13px; font-weight: 600; margin: 8px 0 14px; }
     .balance { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1; }
-    .bal-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
     .bal-sub { margin-top: 6px; font-size: 11px; opacity: 0.55; }
-    .bal-actions { display: flex; gap: 6px; }
-    button.ghost {
-      width: auto;
-      margin: 0;
-      padding: 4px 10px;
-      font-size: 12px;
-      font-weight: 500;
-      background: transparent;
-      color: var(--vscode-foreground);
-      border: 1px solid var(--vscode-widget-border, #444);
-    }
     .feed-row {
       display: flex;
       justify-content: space-between;
@@ -527,6 +568,47 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     ol.flow { list-style: none; margin: 10px 0 0; padding: 0; }
     ol.flow li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--vscode-widget-border, #333); font-size: 12.5px; }
     ol.flow span { opacity: 0.55; font-variant-numeric: tabular-nums; }
+    .fiber-status { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--vscode-widget-border, #333); font-size: 12px; }
+    .fiber-status .fiber-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+    .fiber-status .fiber-label { opacity: 0.6; flex-shrink: 0; }
+    .fiber-status .fiber-value { text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; user-select: text; }
+    .fiber-status .fiber-chip { font-size: 11px; opacity: 0.85; }
+    .fiber-status.ok { border-color: color-mix(in srgb, var(--vscode-testing-iconPassed, #3ba55d) 40%, transparent); }
+    .fiber-connected {
+      display: none;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--vscode-testing-iconPassed, #3ba55d) 18%, transparent);
+      font-size: 12.5px;
+      font-weight: 600;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .fiber-connected.show { display: flex; }
+    .fiber-open {
+      border: none;
+      background: transparent;
+      color: var(--vscode-textLink-foreground);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 2px 4px;
+      flex-shrink: 0;
+    }
+    .fiber-open:hover { opacity: 0.85; }
+    .fiber-error {
+      display: none;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--vscode-errorForeground, #f14c4c) 14%, transparent);
+      color: var(--vscode-errorForeground, #f14c4c);
+      font-size: 12px;
+      word-break: break-word;
+    }
+    .fiber-error.show { display: block; }
   </style>
 </head>
 <body>
@@ -536,17 +618,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   </div>
   <div id="me" class="me"></div>
   <div id="err" class="err"></div>
-  <div class="card balance-card" id="balanceBlock" style="display:none">
-    <div class="bal-row">
-      <div>
-        <div class="balance" id="bankBalance">$0.00</div>
-        <div class="bal-sub" id="balSub">CKB</div>
-      </div>
-      <div class="bal-actions">
-        <button class="ghost" id="depositMore">Deposit</button>
-        <button class="ghost" id="claimBalance" disabled>Withdraw</button>
-      </div>
-    </div>
+  <div class="card balance-card" id="balanceBlock">
+    <div class="balance" id="channelBalance">—</div>
+    <div class="bal-sub" id="channelBalanceSub">Channel balance</div>
   </div>
   <div class="card" id="gamesCard">
     <h2 style="margin-top:0">Play</h2>
@@ -564,7 +638,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         <li><span>1</span> Fund a Fiber channel on your node. A match locks the same CKB stake in a hold invoice on each side.</li>
       </ol>
       <p class="empty">The winner's invoice settles. A draw cancels both, and both stakes return.</p>
-      <button class="next" id="metamaskDeposit" style="margin-top:8px">Check channel</button>
+    </div>
+    <button class="next" id="metamaskDeposit" style="margin-top:8px" title="Open DualDive battle terminal at 127.0.0.1:4180">Connect to relay</button>
+    <div class="fiber-connected" id="fiberConnected">
+      <span id="fiberConnectedText">ChannelReady · Fiber connected</span>
+      <button type="button" class="fiber-open" id="fiberOpenDemo" title="Open DualDive battle terminal">↗</button>
+    </div>
+    <div class="fiber-error" id="fiberError"></div>
+    <div class="fiber-status" id="fiberStatus" aria-live="polite">
+      <div class="fiber-row"><span class="fiber-label">Channel</span><span class="fiber-value fiber-chip" id="fiberState">loading…</span></div>
+      <div class="fiber-row"><span class="fiber-label">Channel id</span><span class="fiber-value" id="fiberChannelId" title="">—</span></div>
+      <div class="fiber-row"><span class="fiber-label">Fiber pubkey</span><span class="fiber-value" id="fiberPubkey" title="">—</span></div>
     </div>
   </div>
   <div id="app" style="display:none">
@@ -624,9 +708,63 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       const game = rematchOffer && rematchOffer.game ? rematchOffer.game : lastGame;
       vscode.postMessage({ type: 'rematch', game });
     };
-    $('claimBalance').onclick = () => vscode.postMessage({ type: 'claimBalance' });
-    $('metamaskDeposit').onclick = depositWithMetaMask;
-    $('depositMore').onclick = depositWithMetaMask;
+    $('metamaskDeposit').onclick = () => {
+      vscode.postMessage({ type: 'openBattleTerminal' });
+      vscode.postMessage({ type: 'refreshFiber' });
+    };
+    $('fiberOpenDemo').onclick = () => vscode.postMessage({ type: 'openBattleTerminal' });
+
+    function shortHex(value) {
+      if (!value || value.length < 14) return value || '—';
+      return value.slice(0, 10) + '…' + value.slice(-6);
+    }
+    /** Player channel balance: prefer outboundCkb; else convert outboundShannons → CKB. */
+    function formatChannelCkb(st) {
+      if (st.outboundCkb) return st.outboundCkb;
+      const raw = st.outboundShannons;
+      if (raw == null || raw === '') return null;
+      try {
+        const shannons = BigInt(String(raw));
+        const whole = shannons / 100000000n;
+        const frac = (shannons % 100000000n).toString().padStart(8, '0').replace(/0+$/, '');
+        return frac ? whole + '.' + frac + ' CKB' : whole + ' CKB';
+      } catch (_) {
+        return null;
+      }
+    }
+    function applyFiber(status) {
+      const st = status || {};
+      const connected = !!st.connected && st.state === 'ChannelReady';
+      fiberConnected = connected;
+      const channelCkb = formatChannelCkb(st);
+      $('channelBalance').textContent = channelCkb || '—';
+      $('channelBalanceSub').textContent = channelCkb
+        ? 'Channel balance · outbound'
+        : 'Channel balance';
+      $('fiberState').textContent = st.state || '—';
+      $('fiberChannelId').textContent = st.channelId ? shortHex(st.channelId) : '—';
+      $('fiberChannelId').title = st.channelId || '';
+      $('fiberPubkey').textContent = st.pubkey ? shortHex(st.pubkey) : '—';
+      $('fiberPubkey').title = st.pubkey || '';
+      $('fiberStatus').classList.toggle('ok', connected);
+      $('fiberConnected').classList.toggle('show', connected);
+      if (connected) {
+        $('fiberConnectedText').textContent = 'ChannelReady · Fiber connected';
+        $('metamaskDeposit').style.display = 'none';
+        $('depositIntro').style.display = 'none';
+      } else {
+        $('metamaskDeposit').style.display = '';
+        if (!prefs.onboarded) $('depositIntro').style.display = '';
+      }
+      const err = $('fiberError');
+      if (st.error) {
+        err.textContent = st.error;
+        err.classList.add('show');
+      } else {
+        err.textContent = '';
+        err.classList.remove('show');
+      }
+    }
     function depositWithMetaMask() {
       const games = Array.from(document.querySelectorAll('[data-game]:checked')).map((el) => el.getAttribute('data-game'));
       vscode.postMessage({
@@ -648,6 +786,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
 
     let prefs = { onboarded: false, games: ['chess'], multiplayer: true };
+    let fiberConnected = false;
     let rematchOffer = null;
     let lastGame = 'chess';
     function chessMulti() {
@@ -839,33 +978,19 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     function applyEscrow(msg) {
       verified = msg;
-      $('bankBalance').textContent = msg.balanceUsd || '$0.00';
-      $('balSub').textContent = 'USDT';
-      $('balanceBlock').style.display = '';
       latestDeposit = msg.deposit || null;
       if (Array.isArray(msg.settlements) && msg.settlements.length) chainSettlements = msg.settlements;
       const funded = BigInt(msg.balance || '0') >= MATCH_STAKE;
       $('playFlappy').disabled = !funded;
       $('next').disabled = !funded;
-      $('claimBalance').disabled = !funded;
       paintLedger();
     }
 
     function applyBank(bank) {
       const view = bank || {};
-      if (view.depositChain === 'Fiber') $('balSub').textContent = 'CKB';
-      if (view.claimLabel) $('claimBalance').textContent = view.claimLabel;
-      if (!verified) {
-        const hasBalance = !!(view.balance && view.balance !== '0') || view.depositChain === 'Fiber';
-        if (hasBalance && view.balanceUsd) {
-          $('bankBalance').textContent = view.balanceUsd;
-          $('balanceBlock').style.display = '';
-        }
-      }
       takeSettlements(view);
       paintLedger();
       const funded = verified ? BigInt(verified.balance || '0') >= MATCH_STAKE : !!view.canPlay;
-      $('claimBalance').disabled = verified ? !funded : !view.canClaim;
       $('playFlappy').disabled = !funded;
       $('next').disabled = !funded;
     }
@@ -878,7 +1003,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       $('multiplayer').checked = !!prefs.multiplayer;
       if (prefs.chainId && $('chain')) $('chain').value = String(prefs.chainId);
       $('app').style.display = prefs.onboarded ? '' : 'none';
-      $('depositIntro').style.display = prefs.onboarded ? 'none' : '';
+      $('depositIntro').style.display = prefs.onboarded || fiberConnected ? 'none' : '';
+      if (fiberConnected) $('metamaskDeposit').style.display = 'none';
       if (prefs.wallet && prefs.wallet.length > 12) {
         $('me').textContent = prefs.wallet.slice(0, 6) + '…' + prefs.wallet.slice(-4);
       }
@@ -902,6 +1028,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       }
       if (msg.type === 'bank') {
         applyBank(msg.bank);
+        return;
+      }
+      if (msg.type === 'fiberStatus') {
+        applyFiber(msg.status);
         return;
       }
       if (msg.type !== 'state') return;

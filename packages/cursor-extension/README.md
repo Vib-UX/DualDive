@@ -20,5 +20,5 @@ Each player funds a Fiber channel. A match locks the same CKB amount in a hold i
 
 ## Settings
 
-- `dualdive.relayUrl` — relay WebSocket. Default `wss://connectrelay-production.up.railway.app/ws`
+- `dualdive.relayUrl` — relay WebSocket. Default `ws://127.0.0.1:47831/ws`
 - `dualdive.displayName` — name the other player sees. Blank uses the hostname.

@@ -84,8 +84,8 @@
       "properties": {
         "dualdive.relayUrl": {
           "type": "string",
-          "default": "wss://connectrelay-production.up.railway.app/ws",
-          "description": "WebSocket URL for the DualDive relay"
+          "default": "ws://127.0.0.1:47831/ws",
+          "description": "WebSocket URL for the DualDive relay (local Fiber TLC relay by default)"
         },
         "dualdive.displayName": {
           "type": "string",

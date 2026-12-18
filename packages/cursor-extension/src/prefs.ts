@@ -97,7 +97,8 @@ function normalize(raw: Partial<DualdivePrefs> | undefined): DualdivePrefs {
     : 97;
   const validWallet = isEvmAddress(wallet);
   return {
-    onboarded: Boolean(raw?.onboarded) && validWallet,
+    // Fiber ChannelReady is enough to play; do not require an EVM wallet.
+    onboarded: Boolean(raw?.onboarded),
     games,
     multiplayer,
     wallet: validWallet ? wallet : "",

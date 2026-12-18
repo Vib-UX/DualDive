@@ -3,8 +3,10 @@ import { mkdirSync, readFileSync, watch } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { openBattleMatchOnPrompt } from "./battleMatch";
 import { BoardPanel } from "./boardPanel";
 import { Credits } from "./credits";
+import { ensureDemoServer, stopDemoServer } from "./demoServer";
 import { installPromptHook } from "./hookInstall";
 import { PromptLedger, readPromptRecords } from "./promptLedger";
 import type { GameId } from "./prefs";
@@ -16,7 +18,9 @@ let bridge: RelayBridge | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
   const config = vscode.workspace.getConfiguration("dualdive");
-  const relayUrl = config.get<string>("relayUrl") ?? "wss://connectrelay-production.up.railway.app/ws";
+  // Local DualDive relay (Fiber TLC). Do not default to Connect's BNB escrow relay —
+  // that still throws "Set a wallet before you play" without an EVM deposit.
+  const relayUrl = config.get<string>("relayUrl") ?? "ws://127.0.0.1:47831/ws";
   const displayName =
     config.get<string>("displayName") ||
     process.env.DUALDIVE_DISPLAY_NAME ||
@@ -26,6 +30,10 @@ export async function activate(context: vscode.ExtensionContext) {
   // workspaceState/globalState — those are shared when both windows open the
   // same folder, which caused join/leave flapping on the relay.
   const instanceId = `${process.pid.toString(16)}${randomBytes(2).toString("hex")}`;
+
+  // Bring up the DualDive Vite demo on :4180 if it is not already listening.
+  await ensureDemoServer();
+  context.subscriptions.push({ dispose: () => stopDemoServer() });
 
   bridge = new RelayBridge(relayUrl, displayName, instanceId);
   const prefs = new PrefsStore(context);
@@ -150,21 +158,25 @@ export async function activate(context: vscode.ExtensionContext) {
       const gameName = raw.game === "snakes" ? "flappy" : raw.game;
       if (!gameName || !(GAME_IDS as readonly string[]).includes(gameName)) return;
       lastTrigger = raw.at;
-      const picked = prefs.get();
-      if (!picked.onboarded) return;
-      const game = gameName as GameId;
-      const panel = BoardPanel.show(bridge, prefs, credits);
-      if (game === "chess") {
-        const match = bridge.state.match;
-        if (!match || match.status === "finished") bridge.next();
-      }
-      if (game === "flappy") {
-        bridge.flappyJoin();
-        vscode.window.setStatusBarMessage("DualDive: flappy", 4000);
-      } else {
-        vscode.window.setStatusBarMessage(`DualDive: ${game} from your prompt`, 3000);
-      }
-      panel.deal(game);
+      // Fiber ChannelReady gates play — same as the prompt ledger path (no EVM wallet).
+      void (async () => {
+        const result = await openBattleMatchOnPrompt();
+        if (!result.channelReady || !bridge) return;
+        if (!prefs.get().onboarded) await prefs.update({ onboarded: true });
+        const game = gameName as GameId;
+        const panel = BoardPanel.show(bridge, prefs, credits);
+        if (game === "chess") {
+          const match = bridge.state.match;
+          if (!match || match.status === "finished") bridge.next();
+        }
+        if (game === "flappy") {
+          bridge.flappyJoin();
+          vscode.window.setStatusBarMessage("DualDive: flappy", 4000);
+        } else {
+          vscode.window.setStatusBarMessage(`DualDive: ${game} from your prompt`, 3000);
+        }
+        panel.deal(game);
+      })();
     } catch {
       /* trigger file not written yet */
     }
@@ -178,30 +190,40 @@ export async function activate(context: vscode.ExtensionContext) {
     sidebar.postPrompts();
     const pending = readPromptRecords().find((row) => row.status === "pending" && row.id);
     if (!pending?.id || pending.id === lastPromptPlay || !bridge) return;
-    const picked = prefs.get();
-    if (!picked.onboarded) return;
     lastPromptPlay = pending.id;
-    // Same as Claude: each prompt enters the chess queue when chess is selected.
-    const session = pending.prompt
-      ? { prompt: pending.prompt, model: pending.model, promptId: pending.id }
-      : undefined;
-    bridge.notePrompt(session);
-    if (picked.games.includes("chess")) {
-      const match = bridge.state.match;
-      if (!match || match.status === "finished") {
-        bridge.next();
-        openBoard("chess");
-        vscode.window.setStatusBarMessage("DualDive: looking for a match", 3000);
+
+    // ChannelReady (not EVM onboarded) gates the lobby. Stake failure is non-blocking.
+    void (async () => {
+      const result = await openBattleMatchOnPrompt();
+      if (!result.channelReady || !bridge) return;
+
+      // Mark prefs playable once Fiber is ready (no EVM wallet required).
+      if (!prefs.get().onboarded) {
+        await prefs.update({ onboarded: true });
       }
-      return;
-    }
-    if (picked.games.includes("flappy")) {
-      const flap = bridge.state.flappy;
-      if (!flap || flap.status !== "playing") {
-        bridge.flappyJoin();
-        openBoard("flappy");
+
+      const picked = prefs.get();
+      const session = pending.prompt
+        ? { prompt: pending.prompt, model: pending.model, promptId: pending.id }
+        : undefined;
+      bridge.notePrompt(session);
+      if (picked.games.includes("chess") || picked.multiplayer) {
+        const match = bridge.state.match;
+        if (!match || match.status === "finished") {
+          bridge.next();
+          openBoard("chess");
+          vscode.window.setStatusBarMessage("DualDive: looking for a match", 3000);
+        }
+        return;
       }
-    }
+      if (picked.games.includes("flappy")) {
+        const flap = bridge.state.flappy;
+        if (!flap || flap.status !== "playing") {
+          bridge.flappyJoin();
+          openBoard("flappy");
+        }
+      }
+    })();
   });
   context.subscriptions.push({
     dispose: () => {
@@ -213,6 +235,7 @@ export async function activate(context: vscode.ExtensionContext) {
 }
 
 export function deactivate() {
+  stopDemoServer();
   bridge?.disconnect();
   bridge = undefined;
 }
