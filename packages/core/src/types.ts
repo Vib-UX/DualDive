@@ -232,7 +232,17 @@ export type ServerMessage =
       insight?: PairInsight | null;
     }
   | { type: "flappy"; flappy: FlappyView }
-  | { type: "rematch"; offer: RematchOffer | null };
+  | { type: "rematch"; offer: RematchOffer | null }
+  | {
+      type: "settlement";
+      matchId: string;
+      status: "ok" | "failed";
+      you: "won" | "lost" | "draw";
+      amountCkb: string;
+      paymentHash?: string;
+      line: string;
+      at: number;
+    };
 
 export interface PresenceSnapshot {
   peers: PeerInfo[];

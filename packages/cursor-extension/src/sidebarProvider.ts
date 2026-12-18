@@ -17,7 +17,7 @@ import {
 } from "./fiberStatus";
 import { EVM_CHAINS, GAME_IDS, escrowAddressFor, isEvmAddress } from "./prefs";
 import { scrubBank, type RelayBridge } from "./relayBridge";
-import type { BankView, UiState } from "./types";
+import type { BankView, SettlementEvent, UiState } from "./types";
 
 export class SidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "dualdive.sidebar";
@@ -25,6 +25,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private unsub?: () => void;
   private unsubCredits?: () => void;
   private unsubBank?: () => void;
+  private unsubSettlement?: () => void;
   private seenResult = "";
 
   constructor(
@@ -64,6 +65,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.unsubCredits = this.credits.onChange(() => this.postCredits());
     this.unsubBank?.();
     this.unsubBank = this.bridge.onBank((view) => this.postBank(view));
+    this.unsubSettlement?.();
+    this.unsubSettlement = this.bridge.onSettlement((event) => this.postSettlement(event));
 
     // Register before assigning html so the webview's immediate `ready`
     // message is not lost, then push Fiber status without waiting for a click.
@@ -126,6 +129,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         case "ready":
           this.postPrefs();
           this.postBank(this.bridge.bank);
+          this.postSettlements(this.bridge.settlements);
           this.postPrompts();
           void this.publishEscrow();
           // Replay last status immediately (covers host→webview race), then refresh.
@@ -459,6 +463,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       type: "bank",
       bank: view ? scrubBank(view) : view,
     });
+  }
+
+  private postSettlement(event: SettlementEvent) {
+    this.view?.webview.postMessage({ type: "settlement", settlement: event });
+  }
+
+  private postSettlements(events: SettlementEvent[]) {
+    this.view?.webview.postMessage({ type: "settlements", settlements: events });
   }
 
   private html(webview: vscode.Webview): string {
@@ -802,6 +814,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     let settlementRows = [];
     let matchSettlement = null;
     let chainSettlements = [];
+    /** Fiber keysend settlement lines from the relay (newest first in store). */
+    let fiberSettlements = [];
     let gameLive = false;
     function payoutHref(hash) {
       return typeof hash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(hash)
@@ -866,6 +880,33 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
     const MATCH_STAKE = 1000000000000000n;
 
+    function fiberFeedRow(event) {
+      const short = String(event.matchId || '').replace(/^(match_|flap_)/, '').slice(0, 8);
+      const ok = event.status === 'ok';
+      const amt = event.amountCkb || '';
+      let title = event.line || '';
+      if (ok) {
+        if (event.you === 'won') title = amt ? ('Reward received: ' + amt) : 'Reward received';
+        else if (event.you === 'lost') title = amt ? ('Stake paid to winner: ' + amt) : 'Stake paid to winner';
+        else if (event.you === 'draw') title = amt ? ('Stake refunded: ' + amt) : 'Stake refunded';
+        else if (!title) title = amt ? ('Stake received: ' + amt) : 'Stake received';
+      } else if (!title) {
+        title = 'Settlement failed: ' + short;
+      }
+      const hash = event.paymentHash ? String(event.paymentHash).slice(0, 10) + '…' : '';
+      const matchBit = short ? ('match ' + short) : 'Fiber';
+      return {
+        title: title,
+        meta: ok
+          ? (matchBit + (hash ? ' · ' + hash : ''))
+          : ('Fiber · failed' + (hash ? ' · ' + hash : '')),
+        amount: ok ? amt : '',
+        at: event.at || 0,
+        href: '',
+        kind: 'fiber',
+      };
+    }
+
     function paintLedger() {
       const box = $('ledgerFeed');
       box.textContent = '';
@@ -900,7 +941,51 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           groups.push({ prompt: null, results: [result] });
         }
       }
-      if (!latestDeposit && !groups.length) {
+
+      const feed = [];
+      for (const event of fiberSettlements) feed.push(fiberFeedRow(event));
+      if (latestDeposit) {
+        feed.push(Object.assign({}, latestDeposit, { at: latestDeposit.at || 0, kind: 'deposit' }));
+      }
+      const withPromptPrize = (prompt, result) => {
+        const raw = prompt && prompt.amount && prompt.amount !== '…' ? String(prompt.amount) : promptCostText();
+        const cost = raw ? raw.replace(/^[+-]/, '') : '';
+        const title = settleTitle(result.title, result.title || 'Settlement');
+        if (!cost) {
+          return Object.assign({}, result, {
+            title: title,
+            amount: '',
+            meta: 'prompt cost · BNB testnet',
+          });
+        }
+        let amount = cost;
+        if (title === 'Won') amount = '+' + cost;
+        else if (title === 'Lost') amount = '-' + cost;
+        return Object.assign({}, result, {
+          title: title,
+          amount: amount,
+          meta: 'prompt cost · BNB testnet',
+        });
+      };
+      for (const group of groups) {
+        if (group.prompt) {
+          const ranked = group.results.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+          const links = ranked[0] ? [withPromptPrize(group.prompt, ranked[0])] : [];
+          feed.push(Object.assign({}, group.prompt, {
+            at: group.prompt.at || 0,
+            kind: 'prompt',
+            links: links,
+          }));
+        } else if (group.results.length) {
+          const row = withPromptPrize(null, group.results[0]);
+          feed.push(Object.assign({}, row, { at: row.at || 0, kind: 'result' }));
+        }
+      }
+
+      // Newest first — Fiber settlements, prompts, stakes, deposits.
+      feed.sort((a, b) => (b.at || 0) - (a.at || 0));
+
+      if (!feed.length) {
         const empty = document.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'Deposit and prompt costs show here.';
@@ -945,38 +1030,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         el.append(main, amount);
         box.appendChild(el);
       };
-      const withPromptPrize = (prompt, result) => {
-        const raw = prompt && prompt.amount && prompt.amount !== '…' ? String(prompt.amount) : promptCostText();
-        const cost = raw ? raw.replace(/^[+-]/, '') : '';
-        const title = settleTitle(result.title, result.title || 'Settlement');
-        if (!cost) {
-          return Object.assign({}, result, {
-            title: title,
-            amount: '',
-            meta: 'prompt cost · BNB testnet',
-          });
-        }
-        let amount = cost;
-        if (title === 'Won') amount = '+' + cost;
-        else if (title === 'Lost') amount = '-' + cost;
-        return Object.assign({}, result, {
-          title: title,
-          amount: amount,
-          meta: 'prompt cost · BNB testnet',
-        });
-      };
-      if (latestDeposit) draw(latestDeposit);
-      for (const group of groups) {
-        if (group.prompt) {
-          // One win/loss line per prompt — the fixed stake used to repeat here.
-          const ranked = group.results
-            .slice()
-            .sort((a, b) => (b.at || 0) - (a.at || 0));
-          const latest = ranked[0] ? [withPromptPrize(group.prompt, ranked[0])] : [];
-          draw(group.prompt, latest);
-        } else if (group.results.length) {
-          draw(withPromptPrize(null, group.results[0]));
-        }
+      for (const row of feed) {
+        draw(row, row.links || null);
       }
     }
 
@@ -1032,6 +1087,19 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       }
       if (msg.type === 'bank') {
         applyBank(msg.bank);
+        return;
+      }
+      if (msg.type === 'settlement') {
+        const event = msg.settlement;
+        if (event && event.matchId) {
+          fiberSettlements = [event, ...fiberSettlements.filter((row) => row.matchId !== event.matchId)];
+          paintLedger();
+        }
+        return;
+      }
+      if (msg.type === 'settlements') {
+        fiberSettlements = Array.isArray(msg.settlements) ? msg.settlements.slice() : [];
+        paintLedger();
         return;
       }
       if (msg.type === 'fiberStatus') {

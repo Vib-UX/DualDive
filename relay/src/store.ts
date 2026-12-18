@@ -1475,30 +1475,104 @@ export class RelayStore {
     _seatB?: DualdiveId,
   ): void {
     if (this.settled.has(key)) return;
-    this.settled.add(key);
+    if (!this.fiber) {
+      console.error(`Fiber settlement skipped for ${key}: Fiber hub is not configured`);
+      return;
+    }
     const hold = this.holds.get(key);
-    if (!hold || !this.fiber) return;
+    if (!hold) {
+      // Previously marked settled then returned silently — match ended with stakes
+      // stuck on the relay and no keysend. Keep unsettled so the miss is visible.
+      console.error(
+        `Fiber settlement skipped for ${key}: no stake hold (lock never recorded pubkeys for this match)`,
+      );
+      const line = "Fiber settlement skipped: no stake hold on the relay for this match.";
+      this.notes.set(winnerId, line);
+      this.notes.set(loserId, line);
+      this.pushMoney(winnerId);
+      this.pushMoney(loserId);
+      return;
+    }
+    if (winnerId !== hold.firstId && winnerId !== hold.secondId) {
+      console.error(
+        `Fiber settlement skipped for ${key}: winner ${winnerId} is not in hold (${hold.firstId} / ${hold.secondId})`,
+      );
+      return;
+    }
     const winnerSeat = winnerId === hold.firstId ? hold.firstSeat : hold.secondSeat;
+    const livePubkey =
+      this.fiberPubkeys.get(winnerId) ||
+      this.byId.get(winnerId)?.identity?.fiberPubkey ||
+      undefined;
+    // Prevent double-pay from a second commitMatch; clear on failure so ops can see it unset.
+    this.settled.add(key);
+    console.info(
+      `Fiber settlement: match ${key} → keysend 2× stake to ${livePubkey?.slice(0, 16) ?? `seat ${winnerSeat}`}…`,
+    );
     void this.fiber
-      .award(hold.pair, winnerSeat)
-      .then(async () => {
+      .award(hold.pair, winnerSeat, livePubkey)
+      .then(async (paid) => {
         this.holds.delete(key);
         const stake = formatCkb(this.fiber!.stakeShannon());
-        const pot = formatCkb(this.fiber!.stakeShannon() * 2n);
+        const pot = formatCkb(paid.amount);
+        const at = Date.now();
+        const shortMatch = key.replace(/^match_/, "").slice(0, 8);
         this.remember(winnerId, "won", `Won ${pot} on Fiber (stake + reward).`, key);
         this.remember(loserId, "lost", `Lost ${stake} on Fiber.`, key);
         this.notes.set(winnerId, `The relay keysends ${pot} to your Fiber channel (your stake back plus the opponent's).`);
         this.notes.set(loserId, `Your ${stake} stake stayed in the relay and was paid to the winner.`);
+        this.pushSettlement(winnerId, {
+          type: "settlement",
+          matchId: key,
+          status: "ok",
+          you: "won",
+          amountCkb: pot,
+          paymentHash: paid.paymentHash,
+          line: `Reward received: ${pot}`,
+          at,
+        });
+        this.pushSettlement(loserId, {
+          type: "settlement",
+          matchId: key,
+          status: "ok",
+          you: "lost",
+          amountCkb: pot,
+          paymentHash: paid.paymentHash,
+          line: `Stake paid to winner: ${pot}`,
+          at,
+        });
         await this.refreshPlayer(winnerId);
         await this.refreshPlayer(loserId);
         this.pushMoney(winnerId);
         this.pushMoney(loserId);
+        console.info(`Fiber settlement ok for ${key}: paid ${pot} to winner hash=${paid.paymentHash.slice(0, 18)}…`);
       })
       .catch((err: unknown) => {
+        this.settled.delete(key);
         const message = err instanceof Error ? err.message : String(err);
+        console.error(`Fiber settlement failed for ${key}: ${message}`);
         const line = `Fiber settlement failed: ${message}. Stakes already sit in the relay balance.`;
+        const at = Date.now();
         this.notes.set(winnerId, line);
         this.notes.set(loserId, line);
+        this.pushSettlement(winnerId, {
+          type: "settlement",
+          matchId: key,
+          status: "failed",
+          you: "won",
+          amountCkb: formatCkb(this.fiber!.stakeShannon() * 2n),
+          line: `Settlement failed: ${key.replace(/^match_/, "").slice(0, 8)} — ${message}`,
+          at,
+        });
+        this.pushSettlement(loserId, {
+          type: "settlement",
+          matchId: key,
+          status: "failed",
+          you: "lost",
+          amountCkb: formatCkb(this.fiber!.stakeShannon() * 2n),
+          line: `Settlement failed: ${key.replace(/^match_/, "").slice(0, 8)} — ${message}`,
+          at,
+        });
         this.pushMoney(winnerId);
         this.pushMoney(loserId);
       });
@@ -1507,27 +1581,71 @@ export class RelayStore {
   /** Pay each stake back over the player channels. */
   private settleEscrow(key: string): void {
     if (this.settled.has(key)) return;
-    this.settled.add(key);
+    if (!this.fiber) {
+      console.error(`Fiber refund skipped for ${key}: Fiber hub is not configured`);
+      return;
+    }
     const hold = this.holds.get(key);
-    if (!hold || !this.fiber) return;
+    if (!hold) {
+      console.error(`Fiber refund skipped for ${key}: no stake hold`);
+      return;
+    }
+    this.settled.add(key);
     void this.fiber
       .refund(hold.pair)
       .then(() => {
         this.holds.delete(key);
+        const stake = formatCkb(this.fiber!.stakeShannon());
         const line = "Draw. Both stakes were refunded over the channels.";
+        const at = Date.now();
+        const shortMatch = key.replace(/^(match_|flap_)/, "").slice(0, 8);
         this.notes.set(hold.firstId, line);
         this.notes.set(hold.secondId, line);
+        for (const id of [hold.firstId, hold.secondId]) {
+          this.pushSettlement(id, {
+            type: "settlement",
+            matchId: key,
+            status: "ok",
+            you: "draw",
+            amountCkb: stake,
+            line: `Stake refunded: ${stake}`,
+            at,
+          });
+        }
         this.pushMoney(hold.firstId);
         this.pushMoney(hold.secondId);
+        console.info(`Fiber refund ok for ${key}`);
       })
       .catch((err: unknown) => {
+        this.settled.delete(key);
         const message = err instanceof Error ? err.message : String(err);
+        console.error(`Fiber refund failed for ${key}: ${message}`);
         const line = `Fiber refund failed: ${message}.`;
+        const at = Date.now();
         this.notes.set(hold.firstId, line);
         this.notes.set(hold.secondId, line);
+        for (const id of [hold.firstId, hold.secondId]) {
+          this.pushSettlement(id, {
+            type: "settlement",
+            matchId: key,
+            status: "failed",
+            you: "draw",
+            amountCkb: formatCkb(this.fiber!.stakeShannon()),
+            line: `Settlement failed: ${key.replace(/^(match_|flap_)/, "").slice(0, 8)} — ${message}`,
+            at,
+          });
+        }
         this.pushMoney(hold.firstId);
         this.pushMoney(hold.secondId);
       });
+  }
+
+  private pushSettlement(
+    id: DualdiveId,
+    msg: Extract<ServerMessage, { type: "settlement" }>,
+  ): void {
+    const conn = this.byId.get(id);
+    if (conn) this.send(conn.ws, msg);
   }
 
   private remember(id: DualdiveId, you: StakeTransfer["you"], line: string, key: string): void {

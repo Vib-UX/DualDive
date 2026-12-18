@@ -186,7 +186,28 @@ export type ServerMessage =
       amountShannon: string;
       amountCkb: string;
     }
+  | {
+      type: "settlement";
+      matchId: string;
+      status: "ok" | "failed";
+      you: "won" | "lost" | "draw";
+      amountCkb: string;
+      paymentHash?: string;
+      line: string;
+      at: number;
+    }
   | { type: "rematch"; offer: RematchOffer | null };
+
+/** Fiber settlement event for the sidebar battle feed. */
+export interface SettlementEvent {
+  matchId: string;
+  status: "ok" | "failed";
+  you: "won" | "lost" | "draw";
+  amountCkb: string;
+  paymentHash?: string;
+  line: string;
+  at: number;
+}
 
 export interface UiState {
   connected: boolean;

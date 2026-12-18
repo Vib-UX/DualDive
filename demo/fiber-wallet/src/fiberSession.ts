@@ -599,12 +599,14 @@ export async function loadActivityFeed(
     for (const payment of listed?.payments ?? []) {
       const hash = String(payment.payment_hash ?? "");
       if (!hash) continue;
-      // Relay outbound payments look like stakes received on this channel when the relay pays out.
+      // Relay outbound keysends are the match pot (2× stake) landing on this channel.
+      const pot = formatCkb(STAKE_CKB * 2n);
       events.push({
         id: `relay:${hash}`,
         kind: "stake_received",
         at: msFromHex(payment.created_at),
-        text: `relay payment ${hash.slice(0, 10)}… · Success`,
+        text: `Reward received: ${pot} · ${hash.slice(0, 10)}…`,
+        amountCkb: pot,
         paymentHash: hash,
         counterparty: relayPubkey,
         status: "Success",

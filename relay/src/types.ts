@@ -264,6 +264,19 @@ export type ServerMessage =
       amountShannon: string;
       /** Human-readable stake for the battle terminal log. */
       amountCkb: string;
+    }
+  | {
+      /** Fiber match settlement (keysend pot or draw refund). */
+      type: "settlement";
+      matchId: string;
+      status: "ok" | "failed";
+      /** won | lost | draw — role of the receiving client. */
+      you: "won" | "lost" | "draw";
+      /** Human-readable amount, e.g. "2 CKB". */
+      amountCkb: string;
+      paymentHash?: string;
+      line: string;
+      at: number;
     };
 
 export interface PresenceSnapshot {

@@ -2,7 +2,7 @@
   "name": "dualdive-ide",
   "displayName": "DualDive",
   "description": "dual dive. p2p battle arena during the agent wait over fiber network. winner takes the prompt cost.",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "publisher": "dualdive",
   "license": "MIT",
   "icon": "media/icon.png",

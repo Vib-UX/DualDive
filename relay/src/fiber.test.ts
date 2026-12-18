@@ -22,7 +22,7 @@ interface InvoiceRow {
 
 interface RpcCall {
   method: string;
-  params?: Record<string, string | boolean | undefined>;
+  params?: Record<string, unknown>;
 }
 
 function listen(server: Server): Promise<number> {
@@ -64,7 +64,12 @@ function mockRelay(failPay: "a" | "b" | null = null) {
   const invoices = new Map<string, InvoiceRow>();
   const calls: RpcCall[] = [];
 
-  function handle(method: string, params?: Record<string, string | boolean | undefined>) {
+  const remotes = new Map<string, bigint>([
+    [PUB_A, 100_000_000n],
+    [PUB_B, 100_000_000n],
+  ]);
+
+  function handle(method: string, params?: Record<string, unknown>) {
     calls.push({ method, params });
     if (method === "new_invoice") {
       assert.equal(params?.payment_hash, undefined);
@@ -86,6 +91,10 @@ function mockRelay(failPay: "a" | "b" | null = null) {
     }
     if (method === "send_payment") {
       if (params?.keysend) {
+        const target = String(params.target_pubkey ?? "");
+        const amount = BigInt(String(params.amount ?? "0x0"));
+        const prev = remotes.get(target) ?? 0n;
+        remotes.set(target, prev + amount);
         return {
           payment_hash: `0x${randomBytes(32).toString("hex")}`,
           status: "Success",
@@ -97,7 +106,7 @@ function mockRelay(failPay: "a" | "b" | null = null) {
       return { status: "Success", payment_hash: params?.payment_hash };
     }
     if (method === "get_invoice") {
-      const row = invoices.get(params?.payment_hash ?? "");
+      const row = invoices.get(String(params?.payment_hash ?? ""));
       if (!row) return { error: { code: 1, message: "invoice not found" } };
       const seat = row.description.includes("seat b") ? "b" : "a";
       if (failPay === seat) return { error: { code: 1, message: "no route" } };
@@ -110,8 +119,24 @@ function mockRelay(failPay: "a" | "b" | null = null) {
     if (method === "list_channels") {
       return {
         channels: [
-          { state: "ChannelReady", local_balance: "0x5f5e100", pubkey: PUB_A },
-          { state: "ChannelReady", local_balance: "0x5f5e100", pubkey: PUB_B },
+          {
+            state: { state_name: "ChannelReady" },
+            local_balance: "0x5f5e100",
+            remote_balance: `0x${(remotes.get(PUB_A) ?? 0n).toString(16)}`,
+            pubkey: PUB_A,
+            channel_outpoint: "0x" + "aa".repeat(36),
+            tlc_fee_proportional_millionths: "0x3e8",
+            tlc_expiry_delta: "0xdbba00",
+          },
+          {
+            state: { state_name: "ChannelReady" },
+            local_balance: "0x5f5e100",
+            remote_balance: `0x${(remotes.get(PUB_B) ?? 0n).toString(16)}`,
+            pubkey: PUB_B,
+            channel_outpoint: "0x" + "bb".repeat(36),
+            tlc_fee_proportional_millionths: "0x3e8",
+            tlc_expiry_delta: "0xdbba00",
+          },
           { state: { type: "NegotiatingFunding" }, local_balance: "0xff" },
         ],
       };
@@ -279,6 +304,17 @@ test("a flappy win pays the pot from the relay after both stakes settle", async 
     assert.equal(bank.bank.ledger[0]?.you, "won");
     assert.match(bank.bank.ledger[0]?.line ?? "", /2 CKB/);
     assert.equal(bank.bank.depositChain, "Fiber");
+
+    const settleAda = [...ada.sent].reverse().find((msg) => msg.type === "settlement");
+    const settleBob = [...bob.sent].reverse().find((msg) => msg.type === "settlement");
+    assert.ok(settleAda && settleAda.type === "settlement");
+    assert.ok(settleBob && settleBob.type === "settlement");
+    assert.equal(settleAda.status, "ok");
+    assert.equal(settleAda.you, "won");
+    assert.equal(settleBob.you, "lost");
+    assert.match(settleAda.line, /Reward received: 2 CKB/);
+    assert.match(settleBob.line, /Stake paid to winner: 2 CKB/);
+    assert.ok(settleAda.paymentHash);
   } finally {
     await fiber.stop();
   }
@@ -329,6 +365,62 @@ test("a match does not start when a player has no ChannelReady seat", async () =
       ada.sent.some((msg) => msg.type === "flappy" && msg.flappy.status === "playing"),
       false,
     );
+  } finally {
+    await fiber.stop();
+  }
+});
+
+test("a chess checkmate keysends twice the stake to the winner live pubkey", async () => {
+  const fiber = await hubFor();
+  try {
+    const store = new RelayStore({ fiber: fiber.hub, draw: false });
+    const ada = fakeSocket();
+    const bob = fakeSocket();
+    hello(store, ada, A, "ada", PUB_A);
+    hello(store, bob, B, "bob", PUB_B);
+    // Republish a live key after hello so settlement must prefer fiberPubkeys over lock copy.
+    store.handle(ada.ws, JSON.stringify({ type: "fiber_pubkey", pubkey: PUB_A }));
+    store.handle(bob.ws, JSON.stringify({ type: "fiber_pubkey", pubkey: PUB_B }));
+    store.handle(ada.ws, JSON.stringify({ type: "next" }));
+    store.handle(bob.ws, JSON.stringify({ type: "next" }));
+    await waitFor(() => ada.sent.some((msg) => msg.type === "match" && msg.match.status === "active"));
+    const start = [...ada.sent].reverse().find((msg) => msg.type === "match" && msg.match.status === "active");
+    assert.ok(start && start.type === "match");
+    assert.equal(fiber.calls.filter((call) => call.method === "send_payment").length, 0);
+
+    // Loser resigns → winner is the other seat; settlement must keysend 2× stake.
+    const loser = start.match.white === A ? ada : bob;
+    const winnerId = start.match.white === A ? B : A;
+    const winnerPub = winnerId === A ? PUB_A : PUB_B;
+    store.handle(loser.ws, JSON.stringify({ type: "resign", matchId: start.match.matchId }));
+    await waitFor(() => fiber.calls.some((call) => call.method === "send_payment" && call.params?.keysend === true));
+
+    const payout = fiber.calls.filter((call) => call.method === "send_payment" && call.params?.keysend === true);
+    assert.equal(payout.length, 1);
+    assert.equal(payout[0]?.params?.target_pubkey, winnerPub);
+    assert.equal(payout[0]?.params?.amount, "0xbebc200");
+    assert.equal(payout[0]?.params?.keysend, true);
+
+    await waitFor(() =>
+      ada.sent.some((msg) => msg.type === "bank" && msg.bank.ledger.some((row) => row.you === "won" || row.you === "lost")),
+    );
+    const bankWinner = [...(winnerId === A ? ada : bob).sent].reverse().find((msg) => msg.type === "bank");
+    assert.ok(bankWinner && bankWinner.type === "bank");
+    assert.equal(bankWinner.bank.ledger[0]?.you, "won");
+    assert.match(bankWinner.bank.ledger[0]?.line ?? "", /2 CKB/);
+
+    const winnerSock = winnerId === A ? ada : bob;
+    const loserSock = winnerId === A ? bob : ada;
+    await waitFor(() => winnerSock.sent.some((msg) => msg.type === "settlement" && msg.status === "ok"));
+    const settleWin = [...winnerSock.sent].reverse().find((msg) => msg.type === "settlement");
+    const settleLose = [...loserSock.sent].reverse().find((msg) => msg.type === "settlement");
+    assert.ok(settleWin && settleWin.type === "settlement");
+    assert.ok(settleLose && settleLose.type === "settlement");
+    assert.equal(settleWin.you, "won");
+    assert.equal(settleLose.you, "lost");
+    assert.match(settleWin.line, /Reward received:/);
+    assert.match(settleLose.line, /Stake paid to winner:/);
+    assert.ok(settleWin.paymentHash);
   } finally {
     await fiber.stop();
   }

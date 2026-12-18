@@ -60,6 +60,10 @@ export interface FiberHubOptions {
 interface ChannelRow {
   state?: unknown;
   local_balance?: unknown;
+  remote_balance?: unknown;
+  channel_outpoint?: string;
+  tlc_fee_proportional_millionths?: unknown;
+  tlc_expiry_delta?: unknown;
   pubkey?: string;
 }
 
@@ -212,19 +216,77 @@ export class FiberNode {
     await this.call("send_payment", { invoice, timeout: toHex(60n) });
   }
 
+  /** Remote (player) balance on the ChannelReady seat with this peer, or null. */
+  async remoteBalance(pubkey: string): Promise<bigint | null> {
+    const want = normalizeFiberPubkey(pubkey);
+    const result = await this.call<{ channels?: ChannelRow[] }>("list_channels", {});
+    for (const channel of result.channels ?? []) {
+      if (variant(channel.state) !== "ChannelReady") continue;
+      if (typeof channel.pubkey !== "string") continue;
+      if (normalizeFiberPubkey(channel.pubkey) !== want) continue;
+      return parseAmount(channel.remote_balance);
+    }
+    return null;
+  }
+
+  /**
+   * Private-channel hop hint for keysend to a direct peer.
+   * Pathfinding on `public: false` channels can report max outbound 0 without this.
+   */
+  async hopHintFor(pubkey: string): Promise<{
+    pubkey: string;
+    channel_outpoint: string;
+    fee_rate: string;
+    tlc_expiry_delta: string;
+  } | null> {
+    const want = normalizeFiberPubkey(pubkey);
+    const result = await this.call<{ channels?: ChannelRow[] }>("list_channels", {});
+    const match = (result.channels ?? []).find(
+      (channel) =>
+        typeof channel.pubkey === "string" &&
+        normalizeFiberPubkey(channel.pubkey) === want &&
+        typeof channel.channel_outpoint === "string" &&
+        channel.channel_outpoint.length > 0,
+    );
+    if (!match?.channel_outpoint) return null;
+    return {
+      pubkey: want,
+      channel_outpoint: match.channel_outpoint,
+      fee_rate: toHex(parseAmount(match.tlc_fee_proportional_millionths) || 1000n),
+      tlc_expiry_delta: toHex(parseAmount(match.tlc_expiry_delta) || 14_400_000n),
+    };
+  }
+
   /**
    * Pay a peer over their ready channel without a pre-minted invoice (Fiber keysend).
    * Used for winner pot (2× stake) and draw refunds (1× stake).
    */
   async sendKeysend(targetPubkey: string, amount: bigint): Promise<{ paymentHash: string }> {
+    if (amount <= 0n) {
+      throw new FiberError(`Fiber keysend amount must be positive, got ${amount}`);
+    }
     const pubkey = normalizeFiberPubkey(targetPubkey);
-    const result = await this.call<{ payment_hash?: string; status?: unknown; failed_error?: string }>("send_payment", {
+    if (!(await this.hasReadyChannel(pubkey))) {
+      throw new FiberError(`No ChannelReady seat for keysend target ${pubkey.slice(0, 16)}…`);
+    }
+    const before = await this.remoteBalance(pubkey);
+    const hopHint = await this.hopHintFor(pubkey);
+    const params: Record<string, unknown> = {
       target_pubkey: pubkey,
       amount: toHex(amount),
       keysend: true,
       timeout: toHex(60n),
       max_fee_amount: toHex(SHANNON),
-    });
+    };
+    if (hopHint) params.hop_hints = [hopHint];
+    console.info(
+      `Fiber keysend ${formatCkb(amount)} → ${pubkey.slice(0, 16)}…` +
+        (hopHint ? " (with hop hint)" : ""),
+    );
+    const result = await this.call<{ payment_hash?: string; status?: unknown; failed_error?: string }>(
+      "send_payment",
+      params,
+    );
     const paymentHash = result.payment_hash;
     if (!paymentHash) {
       throw new FiberError(`Fiber keysend to ${pubkey.slice(0, 16)}… returned no payment_hash`);
@@ -235,6 +297,16 @@ export class FiberNode {
     }
     if (status !== "Success") {
       await this.waitPayment(paymentHash, "Success");
+    }
+    // Confirm the channel actually moved — Success alone has been observed without a 2× credit.
+    if (before != null && this.options.pauseMs !== 0) {
+      const after = await this.remoteBalance(pubkey);
+      if (after == null || after < before + amount) {
+        const delta = after == null ? "missing channel" : formatCkb(after - before);
+        throw new FiberError(
+          `Fiber keysend to ${pubkey.slice(0, 16)}… reported Success but remote balance rose by ${delta}, expected ${formatCkb(amount)}`,
+        );
+      }
     }
     return { paymentHash };
   }
@@ -378,11 +450,28 @@ export class FiberHub {
   /**
    * Both stakes already sit in the relay balance. Keysend the pot (2× stake) to
    * the winner's Fiber node over their channel.
+   *
+   * Prefer `livePubkey` (announced after lock) when set — lock-time pubkeys can
+   * be stale if the WASM node republished a different key mid-match.
    */
-  async award(pair: StakePair, winnerSeat: FiberSeat): Promise<void> {
-    const pubkey = winnerSeat === pair.leftSeat ? pair.leftPubkey : pair.rightPubkey;
+  async award(
+    pair: StakePair,
+    winnerSeat: FiberSeat,
+    livePubkey?: string,
+  ): Promise<{ paymentHash: string; amount: bigint; pubkey: string }> {
+    const fromPair = winnerSeat === pair.leftSeat ? pair.leftPubkey : pair.rightPubkey;
+    const pubkey = livePubkey ? normalizeFiberPubkey(livePubkey) : fromPair;
     if (!pubkey) throw new FiberError("Winner Fiber pubkey is missing for payout.");
-    await this.relay.sendKeysend(pubkey, pair.amount * 2n);
+    const pot = pair.amount * 2n;
+    if (pot <= 0n) throw new FiberError("Award pot must be positive (2× stake).");
+    console.info(
+      `Fiber award: pot ${formatCkb(pot)} → ${pubkey.slice(0, 16)}…` +
+        (livePubkey && fromPair && normalizeFiberPubkey(livePubkey) !== fromPair
+          ? ` (live key; lock had ${fromPair.slice(0, 16)}…)`
+          : ""),
+    );
+    const { paymentHash } = await this.relay.sendKeysend(pubkey, pot);
+    return { paymentHash, amount: pot, pubkey };
   }
 
   /** Keysend each seat's stake back over their channel. */

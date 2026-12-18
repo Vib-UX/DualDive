@@ -16,6 +16,7 @@ import type {
   BankView,
   RematchOffer,
   PairInsight,
+  SettlementEvent,
   SnakeDir,
   SnakeState,
   UiState,
@@ -134,7 +135,10 @@ export class RelayBridge {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<Listener>();
   private bankListeners = new Set<(view: BankView) => void>();
+  private settlementListeners = new Set<(event: SettlementEvent) => void>();
   private intentionalClose = false;
+  /** Newest-first Fiber settlement events for the battle feed. */
+  settlements: SettlementEvent[] = [];
 
   me: DualdiveIdentity;
   connected = false;
@@ -205,6 +209,12 @@ export class RelayBridge {
     this.bankListeners.add(fn);
     if (this.bank) fn(this.bank);
     return () => this.bankListeners.delete(fn);
+  }
+
+  onSettlement(fn: (event: SettlementEvent) => void): () => void {
+    this.settlementListeners.add(fn);
+    for (const event of this.settlements) fn(event);
+    return () => this.settlementListeners.delete(fn);
   }
 
   private emit(kind?: "snake") {
@@ -374,6 +384,24 @@ export class RelayBridge {
         if (this.error === "Unknown message type") this.error = null;
         for (const fn of this.bankListeners) fn(msg.bank);
         break;
+      case "settlement": {
+        const event: SettlementEvent = {
+          matchId: msg.matchId,
+          status: msg.status,
+          you: msg.you,
+          amountCkb: msg.amountCkb,
+          paymentHash: msg.paymentHash,
+          line: msg.line,
+          at: msg.at || Date.now(),
+        };
+        this.settlements = [event, ...this.settlements.filter((row) => row.matchId !== event.matchId)].slice(
+          0,
+          40,
+        );
+        if (this.error === "Unknown message type") this.error = null;
+        for (const fn of this.settlementListeners) fn(event);
+        break;
+      }
       case "bank_paid":
         if (this.pendingClaim) {
           const pending = this.pendingClaim;
