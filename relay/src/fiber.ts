@@ -97,15 +97,22 @@ export function parseAmount(value: unknown): bigint {
   return BigInt(value.trim());
 }
 
-/** Fiber enums arrive as a string or as an adjacently tagged object. */
+/**
+ * Fiber enums arrive as a plain string or as an object.
+ * fnn 0.10 list_channels uses `{ "state_name": "ChannelReady" }` (not the
+ * key-as-variant / `{ type }` shapes). Prefer `state_name`, then `type`, then
+ * a lone string field; never treat the property name itself as the value.
+ */
 export function variant(value: unknown): string {
   if (typeof value === "string") return value;
   if (!value || typeof value !== "object") return "";
-  if ("type" in value && typeof (value as { type: unknown }).type === "string") {
-    return (value as { type: string }).type;
-  }
-  const keys = Object.keys(value as object);
-  return keys[0] ?? "";
+  const obj = value as Record<string, unknown>;
+  if (typeof obj.state_name === "string" && obj.state_name) return obj.state_name;
+  if (typeof obj.type === "string" && obj.type) return obj.type;
+  if (typeof obj.status === "string" && obj.status) return obj.status;
+  const values = Object.values(obj).filter((item): item is string => typeof item === "string" && item.length > 0);
+  if (values.length === 1) return values[0]!;
+  return "";
 }
 
 export function normalizeFiberPubkey(pubkey: string): string {

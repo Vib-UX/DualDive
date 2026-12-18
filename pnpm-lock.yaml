@@ -78,7 +78,7 @@ importers:
 
   packages/cursor-plugin:
     dependencies:
-      '@connect/core':
+      '@dualdive/core':
         specifier: workspace:*
         version: link:../core
 

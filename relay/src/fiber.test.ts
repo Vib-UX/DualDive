@@ -190,6 +190,55 @@ test("spendable balance ignores channels that are not ready", async () => {
   }
 });
 
+test("hasReadyChannel matches fnn state_name ChannelReady shape", async () => {
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk) => chunks.push(chunk as Buffer));
+    req.on("end", () => {
+      const msg = JSON.parse(Buffer.concat(chunks).toString()) as { id: number; method: string };
+      assert.equal(msg.method, "list_channels");
+      // Real fnn 0.10 list_channels row shape (state_name + counterparty pubkey).
+      const result = {
+        channels: [
+          {
+            channel_id: "0x8962f48dee382ad4646b06635573cf26c2d98659f5818c32ebddd6fb2051deaa",
+            pubkey: PUB_B,
+            state: { state_name: "ChannelReady" },
+            local_balance: "0x5f5e100",
+            remote_balance: "0x5f5e100",
+          },
+          {
+            channel_id: "0x38c29d4aef9453617c3338b875ff89d2446631dac3c20ce78e68837c6e2e9f27",
+            pubkey: PUB_A,
+            state: { state_name: "ChannelReady" },
+            local_balance: "0x5f5e100",
+            remote_balance: "0x5f5e100",
+          },
+          {
+            channel_id: "0xdead",
+            pubkey: "02" + "33".repeat(32),
+            state: { state_name: "NegotiatingFunding", state_flags: "OUR_INIT_SENT" },
+            local_balance: "0x0",
+            remote_balance: "0x0",
+          },
+        ],
+      };
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }));
+    });
+  });
+  const port = await listen(server);
+  try {
+    const node = new FiberNode(`http://127.0.0.1:${port}`);
+    assert.equal(await node.hasReadyChannel(PUB_A), true);
+    assert.equal(await node.hasReadyChannel(PUB_B), true);
+    assert.equal(await node.hasReadyChannel("02" + "33".repeat(32)), false);
+    assert.equal(await node.spendable(), 200_000_000n);
+  } finally {
+    await close(server);
+  }
+});
+
 test("a flappy win pays the pot from the relay after both stakes settle", async () => {
   const fiber = await hubFor();
   try {
@@ -228,7 +277,7 @@ test("a flappy win pays the pot from the relay after both stakes settle", async 
     const bank = [...ada.sent].reverse().find((msg) => msg.type === "bank");
     assert.ok(bank && bank.type === "bank");
     assert.equal(bank.bank.ledger[0]?.you, "won");
-    assert.match(bank.bank.ledger[0]?.line ?? "", /1 CKB/);
+    assert.match(bank.bank.ledger[0]?.line ?? "", /2 CKB/);
     assert.equal(bank.bank.depositChain, "Fiber");
   } finally {
     await fiber.stop();

@@ -12,6 +12,7 @@ import type { PromptLedger } from "./promptLedger";
 import { prizeFromPrompt } from "./promptLedger";
 import {
   fetchFiberChannelStatus,
+  fetchLocalFiberPubkey,
   type FiberChannelStatus,
 } from "./fiberStatus";
 import { EVM_CHAINS, GAME_IDS, escrowAddressFor, isEvmAddress } from "./prefs";
@@ -425,19 +426,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private lastFiberStatus: FiberChannelStatus | undefined;
 
   private async refreshFiberStatus(): Promise<void> {
-    const status = await fetchFiberChannelStatus();
+    // Match this machine's own WASM pubkey (Vite :4180), not the newest relay peer.
+    const local = await fetchLocalFiberPubkey();
+    const status = await fetchFiberChannelStatus(local ?? undefined);
     this.lastFiberStatus = status;
     this.postFiberStatus(status);
-    // Prefer the local WASM pubkey from the demo page; fall back to discovered peer.
-    try {
-      const response = await fetch("http://127.0.0.1:4180/api/local-fiber-pubkey");
-      const body = (await response.json()) as { pubkey?: string | null };
-      const local = body.pubkey?.trim();
-      if (local) this.bridge.setFiberPubkey(local);
-      else if (status.pubkey) this.bridge.setFiberPubkey(status.pubkey);
-    } catch {
-      if (status.pubkey) this.bridge.setFiberPubkey(status.pubkey);
-    }
+    if (local) this.bridge.setFiberPubkey(local);
+    else if (status.pubkey) this.bridge.setFiberPubkey(status.pubkey);
   }
 
   private postFiberStatus(status: FiberChannelStatus) {

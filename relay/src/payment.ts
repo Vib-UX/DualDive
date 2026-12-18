@@ -1,9 +1,8 @@
 /**
- * TODO(ckb): Account system for Fiber P2P.
- * A player is a CKB address (ckt on testnet, ckb on mainnet) backed by cells.
- * A match balance is a Fiber channel, not an EVM token balance.
- * The Fiber Network Node JSON-RPC is http://127.0.0.1:8227.
- * Each player pays a hold invoice into the relay fnn. The relay pays the winner back.
+ * Fiber channel stake. A player is a CKB address backed by cells.
+ * A match balance moves on the Fiber channel with the relay fnn (JSON-RPC
+ * http://127.0.0.1:8227). Each player pays a normal invoice into the relay;
+ * the TLC settles into relay balance. The relay pays the winner back.
  */
 
 export const FIBER_RPC = "http://127.0.0.1:8227";
@@ -13,5 +12,5 @@ export function paymentNotReady(): string {
 }
 
 export function paymentReady(): string {
-  return "Each player pays the stake into the relay. The relay pays the winner back. A draw refunds both.";
+  return "Each player pays the stake into the relay over their channel. The relay pays the winner back. A draw refunds both.";
 }

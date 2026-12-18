@@ -3,11 +3,14 @@
 import { fiberRpc } from "./fiberRpc";
 
 /**
- * @deprecated Prefer omit pubkey so fetchFiberChannelStatus discovers the live
- * connected counterparty. Kept for callers that still pass an explicit override.
+ * @deprecated Prefer fetchLocalFiberPubkey() / omit pubkey so status uses the
+ * local WASM node announced on the battle terminal. Kept for older call sites.
  */
 export const DEFAULT_BROWSER_PUBKEY =
   "020ea4a54363e369a75926c7939111edae819cb4ba2623a0ba91983d4c453f6ed4";
+
+/** Demo Vite API that holds the local WASM Fiber pubkey (POST from the page). */
+export const LOCAL_FIBER_PUBKEY_URL = "http://127.0.0.1:4180/api/local-fiber-pubkey";
 
 export type FiberChannelStatus = {
   pubkey: string;
@@ -32,11 +35,6 @@ type ListedChannel = {
   created_at?: string;
 };
 
-type ListedPeer = {
-  pubkey?: string;
-  address?: string;
-};
-
 function stateName(state: ListedChannel["state"]): string {
   if (!state) return "";
   if (typeof state === "string") return state;
@@ -49,14 +47,8 @@ function formatCkb(shannons: bigint): string {
   return frac ? `${whole}.${frac} CKB` : `${whole} CKB`;
 }
 
-function createdAtMs(value: string | undefined): number {
-  if (!value) return 0;
-  if (value.startsWith("0x")) {
-    const parsed = Number.parseInt(value, 16);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
+function normalizePubkey(value: string): string {
+  return value.trim().replace(/^0x/i, "").toLowerCase();
 }
 
 function statusFromChannel(match: ListedChannel, pubkey: string): FiberChannelStatus {
@@ -76,73 +68,71 @@ function statusFromChannel(match: ListedChannel, pubkey: string): FiberChannelSt
 }
 
 /**
- * Pick the live browser/WASM counterparty channel on the relay.
- * Prefer ChannelReady peers that are currently connected over `/ws/` (browser),
- * then any connected ChannelReady, newest `created_at` first.
+ * Local browser/WASM Fiber pubkey published by the battle terminal (Vite :4180).
+ * This is this machine's own node — not the newest peer on the relay.
  */
-async function discoverCounterpartyChannel(): Promise<{
-  channel: ListedChannel;
-  pubkey: string;
-} | null> {
-  const listed = await fiberRpc<{ channels?: ListedChannel[] }>("list_channels", [{}]);
-  const channels = (listed.channels ?? []).filter((item) => item.channel_id && item.pubkey);
-  if (channels.length === 0) return null;
-
-  let peers: ListedPeer[] = [];
+export async function fetchLocalFiberPubkey(): Promise<string | null> {
   try {
-    const peerList = await fiberRpc<{ peers?: ListedPeer[] }>("list_peers", []);
-    peers = peerList.peers ?? [];
+    const response = await fetch(LOCAL_FIBER_PUBKEY_URL, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { pubkey?: string | null };
+    const raw = body.pubkey?.trim();
+    if (!raw) return null;
+    const pubkey = normalizePubkey(raw);
+    return /^[0-9a-f]{66}$/.test(pubkey) ? pubkey : null;
   } catch {
-    peers = [];
+    return null;
   }
+}
 
-  const connected = new Map<string, ListedPeer>();
-  for (const peer of peers) {
-    if (!peer.pubkey) continue;
-    connected.set(peer.pubkey.toLowerCase(), peer);
+async function statusForPubkey(pubkey: string): Promise<FiberChannelStatus> {
+  const want = normalizePubkey(pubkey);
+  const empty: FiberChannelStatus = {
+    pubkey: want,
+    channelId: null,
+    state: "none",
+    outboundCkb: null,
+    outboundShannons: null,
+    inboundCkb: null,
+    inboundShannons: null,
+    connected: false,
+  };
+  const listed = await fiberRpc<{ channels?: ListedChannel[] }>("list_channels", [{}]);
+  const channels = listed.channels ?? [];
+  const match =
+    channels.find(
+      (item) =>
+        item.pubkey &&
+        normalizePubkey(item.pubkey) === want &&
+        stateName(item.state) === "ChannelReady" &&
+        item.channel_id,
+    ) ??
+    channels.find(
+      (item) => item.pubkey && normalizePubkey(item.pubkey) === want && item.channel_id,
+    );
+  if (!match?.channel_id) {
+    return {
+      ...empty,
+      state: "No channel",
+      error: `No channel for ${want.slice(0, 10)}… among ${channels.length} relay channel(s).`,
+    };
   }
-
-  const ranked = [...channels].sort(
-    (a, b) => createdAtMs(b.created_at) - createdAtMs(a.created_at),
-  );
-
-  const readyConnectedWs = ranked.find((item) => {
-    if (stateName(item.state) !== "ChannelReady" || !item.pubkey) return false;
-    const peer = connected.get(item.pubkey.toLowerCase());
-    return !!peer?.address?.includes("/ws/");
-  });
-  if (readyConnectedWs?.pubkey) {
-    return { channel: readyConnectedWs, pubkey: readyConnectedWs.pubkey };
-  }
-
-  const readyConnected = ranked.find((item) => {
-    if (stateName(item.state) !== "ChannelReady" || !item.pubkey) return false;
-    return connected.has(item.pubkey.toLowerCase());
-  });
-  if (readyConnected?.pubkey) {
-    return { channel: readyConnected, pubkey: readyConnected.pubkey };
-  }
-
-  const anyReady = ranked.find((item) => stateName(item.state) === "ChannelReady" && item.pubkey);
-  if (anyReady?.pubkey) {
-    return { channel: anyReady, pubkey: anyReady.pubkey };
-  }
-
-  const any = ranked[0];
-  if (any?.pubkey) return { channel: any, pubkey: any.pubkey };
-  return null;
+  return statusFromChannel(match, want);
 }
 
 /**
  * Fiber channel status for the sidebar / match gate.
- * Pass `pubkey` only to force a specific counterparty; omit it to discover the
- * currently connected browser/WASM peer (e.g. 028068… or 03acb3…).
+ * Prefers this machine's WASM pubkey from the battle terminal API. Pass `pubkey`
+ * only to force a specific peer. Does not pick the newest `/ws/` peer on the
+ * relay (that showed the other player's channel on each sidebar).
  */
 export async function fetchFiberChannelStatus(
   pubkey?: string,
 ): Promise<FiberChannelStatus> {
   const empty: FiberChannelStatus = {
-    pubkey: pubkey ?? "",
+    pubkey: pubkey ? normalizePubkey(pubkey) : "",
     channelId: null,
     state: "none",
     outboundCkb: null,
@@ -152,39 +142,17 @@ export async function fetchFiberChannelStatus(
     connected: false,
   };
   try {
-    if (pubkey) {
-      const listed = await fiberRpc<{ channels?: ListedChannel[] }>("list_channels", [{}]);
-      const channels = listed.channels ?? [];
-      const match =
-        channels.find(
-          (item) =>
-            item.pubkey?.toLowerCase() === pubkey.toLowerCase() &&
-            stateName(item.state) === "ChannelReady" &&
-            item.channel_id,
-        ) ??
-        channels.find(
-          (item) =>
-            item.pubkey?.toLowerCase() === pubkey.toLowerCase() && item.channel_id,
-        );
-      if (!match?.channel_id) {
-        return {
-          ...empty,
-          state: "No channel",
-          error: `No channel for ${pubkey.slice(0, 10)}… among ${channels.length} relay channel(s).`,
-        };
-      }
-      return statusFromChannel(match, pubkey);
-    }
-
-    const discovered = await discoverCounterpartyChannel();
-    if (!discovered) {
+    const forced = pubkey?.trim() ? normalizePubkey(pubkey) : null;
+    const local = forced ?? (await fetchLocalFiberPubkey());
+    if (!local) {
       return {
         ...empty,
         state: "No channel",
-        error: "No Fiber channels on the relay.",
+        error:
+          "No local Fiber pubkey — open the battle terminal so this machine's WASM node can announce it.",
       };
     }
-    return statusFromChannel(discovered.channel, discovered.pubkey);
+    return await statusForPubkey(local);
   } catch (err) {
     return {
       ...empty,

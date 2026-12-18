@@ -80,7 +80,7 @@ export async function createDualdiveMcpServer(opts: McpServerOptions) {
 
   server.tool(
     "dualdive_sync_deposit",
-    "Read this player's Fiber channel balance. A configured relay locks the stake in hold invoices when a match starts.",
+    "Read this player's Fiber channel balance. A configured relay locks the stake with settled TLC payments when a match starts.",
     {},
     async () => {
       const msg = await client.relay.syncDepositAsync();
@@ -90,7 +90,7 @@ export async function createDualdiveMcpServer(opts: McpServerOptions) {
 
   server.tool(
     "dualdive_deposit",
-    "Read the Fiber channel and explain the stake. A match locks the same CKB amount in a hold invoice on each player node. The winner's invoice settles. A draw cancels both.",
+    "Read the Fiber channel and explain the stake. A match moves the same CKB amount into the relay over each player channel. The winner is paid from the relay. A draw refunds both.",
     {
       chainId: z.number().int().optional().describe("Ignored. Stakes move on Fiber."),
     },
@@ -98,7 +98,7 @@ export async function createDualdiveMcpServer(opts: McpServerOptions) {
       const msg = await client.relay.syncDepositAsync().catch(() => null);
       return json({
         bank: msg && msg.type === "bank" ? msg.bank : client.relay.bank,
-        stake: "Fund a Fiber channel on your node. The relay opens the hold invoices when the match starts.",
+        stake: "Fund a Fiber channel on your node. The relay takes the stake as a settled TLC payment when the match starts.",
       });
     },
   );
