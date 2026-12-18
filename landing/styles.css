@@ -57,7 +57,7 @@ body {
   isolation: isolate;
 }
 
-/* —— mast —— */
+/* -- mast -- */
 .mast {
   display: flex;
   align-items: center;
@@ -130,7 +130,7 @@ body {
   animation: node-glow 2.4s ease-in-out infinite;
 }
 
-/* —— hero —— */
+/* -- hero -- */
 .hero {
   position: relative;
 }
@@ -274,7 +274,7 @@ body {
   font-weight: 500;
 }
 
-/* Clock as neuron ring — cyan sweep */
+/* Clock as neuron ring - cyan sweep */
 .clock {
   position: relative;
   flex: 0 0 auto;
@@ -374,7 +374,7 @@ body {
   color: var(--cyan);
 }
 
-/* —— demo reel —— */
+/* -- demo reel -- */
 .reel {
   display: block;
   width: 100%;
@@ -386,7 +386,7 @@ body {
   object-fit: cover;
 }
 
-/* —— games / chips —— */
+/* -- games / chips -- */
 .games {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -471,7 +471,7 @@ body {
   box-shadow: 0 0 10px rgba(61, 224, 255, 0.12);
 }
 
-/* —— sections —— */
+/* -- sections -- */
 .section {
   margin-top: var(--section-gap);
   padding-top: 1.55rem;
@@ -553,7 +553,7 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
-/* —— fiber topo as synapse chain —— */
+/* -- fiber topo as synapse chain -- */
 .topo {
   position: relative;
   margin-top: 1.15rem;
@@ -563,41 +563,312 @@ body {
   background:
     radial-gradient(ellipse at 50% 50%, rgba(61, 224, 255, 0.05), transparent 65%),
     rgba(12, 18, 32, 0.65);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .topo-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.55rem 0.35rem;
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: clamp(0.82rem, 1.6vw, 0.95rem);
+  justify-content: center;
+  gap: 0.65rem 0.45rem;
   color: var(--muted);
 }
 
-.topo-row > span {
-  position: relative;
-  padding-left: 0.85rem;
+.topo-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 5.4rem;
+  max-width: 7.2rem;
+  padding: 0.6rem 0.65rem 0.5rem;
+  border: 1px solid rgba(61, 224, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(8, 14, 26, 0.72);
+  flex: 0 1 auto;
 }
 
-.topo-row > span::before {
+.topo-caption {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: rgba(214, 228, 255, 0.86);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.topo-node.story {
+  min-width: 8.6rem;
+  max-width: 11rem;
+  padding: 1rem 1.05rem 0.85rem;
+  gap: 0.45rem;
+  border-radius: 16px;
+  border-color: rgba(61, 224, 255, 0.32);
+  background: rgba(10, 18, 32, 0.88);
+  box-shadow: 0 0 24px rgba(61, 224, 255, 0.1);
+}
+
+.topo-node.story .topo-caption {
+  font-size: 0.9rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(232, 238, 248, 0.96);
+}
+
+.topo-node.story .topo-sub {
+  font-size: 0.64rem;
+}
+
+.topo-node.story .topo-faces {
+  gap: 0.5rem;
+}
+
+.topo-node.story .face {
+  width: 2.15rem;
+  height: 2.15rem;
+}
+
+.topo-node.story .prompt-pulse {
+  width: 1.15rem;
+  height: 2.5px;
+}
+
+.topo-sub {
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  color: rgba(154, 170, 198, 0.72);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.topo-faces {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.face {
+  display: inline-flex;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 999px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(61, 224, 255, 0.28);
+  background: rgba(61, 224, 255, 0.06);
+  color: var(--cyan-2);
+  overflow: hidden;
+}
+
+.face svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.face.human {
+  padding: 0.18rem;
+}
+
+.face.agent {
+  border-radius: 0.4rem;
+  border-color: rgba(247, 247, 244, 0.18);
+  background: transparent;
+}
+
+.prompt-pulse {
+  position: relative;
+  width: 0.85rem;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(61, 224, 255, 0.2);
+  overflow: hidden;
+}
+
+.prompt-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 55%;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  animation: fiber-pulse 1.6s linear infinite;
+}
+
+.topo-node.fiber-node {
+  min-width: 4.4rem;
+  max-width: 5.4rem;
+  padding: 0.18rem;
+  border-color: rgba(61, 224, 255, 0.22);
+  background: rgba(6, 10, 20, 0.85);
+  border-radius: 10px;
+}
+
+.topo-node.fiber-node .browser-frame {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(61, 224, 255, 0.24);
+  background:
+    linear-gradient(180deg, rgba(61, 224, 255, 0.06), transparent 42%),
+    rgba(10, 16, 28, 0.98);
+  box-shadow: 0 0 10px rgba(61, 224, 255, 0.08);
+}
+
+.topo-node.fiber-node .browser-chrome {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex: 0 0 auto;
+  padding: 0.2rem 0.28rem;
+  border-bottom: 1px solid rgba(61, 224, 255, 0.14);
+  background: rgba(14, 22, 38, 0.96);
+}
+
+.topo-node.fiber-node .browser-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  flex: 0 0 auto;
+}
+
+.topo-node.fiber-node .browser-dot {
+  display: block;
+  width: 0.26rem;
+  height: 0.26rem;
+  border-radius: 50%;
+  background: rgba(154, 170, 198, 0.45);
+  box-shadow: 0 0 3px rgba(61, 224, 255, 0.12);
+}
+
+.topo-node.fiber-node .browser-dot:nth-child(1) {
+  background: rgba(255, 95, 87, 0.9);
+}
+
+.topo-node.fiber-node .browser-dot:nth-child(2) {
+  background: rgba(255, 189, 46, 0.9);
+}
+
+.topo-node.fiber-node .browser-dot:nth-child(3) {
+  background: rgba(40, 200, 64, 0.85);
+}
+
+.topo-node.fiber-node .browser-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.08rem 0.28rem;
+  border-radius: 999px;
+  border: 1px solid rgba(61, 224, 255, 0.16);
+  background: rgba(61, 224, 255, 0.05);
+  font-family: var(--mono);
+  font-size: 0.42rem;
+  letter-spacing: 0.03em;
+  color: rgba(180, 196, 220, 0.82);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topo-node.fiber-node .browser-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  flex: 1 1 auto;
+  min-height: 1.7rem;
+  padding: 0.35rem 0.28rem 0.4rem;
+  position: relative;
+  overflow: visible;
+  z-index: 1;
+}
+
+.topo-node.fiber-node .browser-body::after {
   content: "";
   position: absolute;
   left: 0;
-  top: 50%;
-  width: 0.4rem;
-  height: 0.4rem;
-  margin-top: -0.2rem;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--cyan) 50%, transparent 100%);
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.7;
+  animation: browser-sweep 2.8s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+@keyframes browser-sweep {
+  from {
+    background-position: -45% 0;
+  }
+  to {
+    background-position: 145% 0;
+  }
+}
+
+.topo-node.fiber-node .node-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: 0.38rem;
+  height: 0.38rem;
   border-radius: 50%;
   background: var(--cyan);
   box-shadow: 0 0 8px rgba(61, 224, 255, 0.7);
+  animation: node-glow 2.2s ease-in-out infinite;
+  position: relative;
+  z-index: 1;
 }
 
-.topo-row i {
+.topo-node.fiber-node .topo-caption {
+  display: block;
+  position: relative;
+  z-index: 1;
+  font-size: 0.52rem;
+  letter-spacing: 0.03em;
+  color: rgba(232, 238, 248, 0.92);
+}
+
+.topo-node.hub {
+  min-width: 6.2rem;
+  max-width: 7.4rem;
+  padding: 0.75rem 0.8rem 0.65rem;
+  border-color: rgba(122, 239, 255, 0.45);
+  background: rgba(61, 224, 255, 0.1);
+  box-shadow: 0 0 22px rgba(61, 224, 255, 0.14);
+}
+
+.topo-node.hub .topo-caption {
+  color: var(--cyan);
+  font-size: 0.72rem;
+}
+
+.topo-node.hub .hub-mark {
+  display: inline-flex;
+  width: 1.55rem;
+  height: 1.55rem;
+  color: var(--cyan-2);
+  animation: node-glow 2s ease-in-out infinite;
+}
+
+.topo-node.hub .hub-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.topo-row > i {
   position: relative;
   display: inline-block;
+  flex: 0 0 auto;
   width: clamp(1.5rem, 4vw, 2.5rem);
   height: 2px;
   border-radius: 2px;
@@ -605,7 +876,7 @@ body {
   overflow: hidden;
 }
 
-.topo-row i::after {
+.topo-row > i::after {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
@@ -614,23 +885,52 @@ body {
   animation: fiber-pulse 2.4s linear infinite;
 }
 
-.topo-row i.thick {
+.topo-row > i.thick {
   height: 2.5px;
   opacity: 1;
 }
 
-.topo-row i.thick::after {
+.topo-row > i.thick::after {
   animation-duration: 1.8s;
 }
 
-.hub-label {
-  color: var(--cyan) !important;
+/* DualDive <-> WASMFiber: opposing rails = bidirectional channel */
+.topo-row > i.thick.bidir {
+  width: clamp(2rem, 5vw, 3.1rem);
+  height: 0.7rem;
+  margin-inline: 0.1rem;
+  background: transparent;
+  overflow: visible;
 }
 
-.hub-label::before {
-  background: var(--cyan-2) !important;
-  box-shadow: 0 0 12px rgba(122, 239, 255, 0.85) !important;
-  animation: node-glow 2s ease-in-out infinite;
+.topo-row > i.thick.bidir::before,
+.topo-row > i.thick.bidir::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, transparent, var(--cyan), transparent) 0 0 / 42% 100% no-repeat,
+    rgba(61, 224, 255, 0.2);
+}
+
+.topo-row > i.thick.bidir::before {
+  top: 0;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 0 100%);
+  animation: browser-sweep 1.8s linear infinite;
+}
+
+.topo-row > i.thick.bidir::after {
+  bottom: 0;
+  inset: auto 0 0 0;
+  width: auto;
+  background:
+    linear-gradient(90deg, transparent, var(--cyan-2), transparent) 0 0 / 42% 100% no-repeat,
+    rgba(61, 224, 255, 0.2);
+  clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 0 50%);
+  animation: fiber-pulse-rev 1.8s linear infinite;
 }
 
 @keyframes fiber-pulse {
@@ -642,6 +942,38 @@ body {
   }
 }
 
+@keyframes fiber-pulse-rev {
+  from {
+    background-position: 145% 0;
+  }
+  to {
+    background-position: -45% 0;
+  }
+}
+
+/* PEER B -> WASMFiber -> DualDive: single inbound rail (no return) */
+.topo-row > i.oneway-in {
+  width: clamp(1.6rem, 4.5vw, 2.7rem);
+  height: 2.5px;
+  overflow: visible;
+  background:
+    linear-gradient(90deg, transparent, var(--cyan), transparent) 0 0 / 42% 100% no-repeat,
+    rgba(61, 224, 255, 0.2);
+  clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 0 50%);
+  animation: fiber-pulse-rev 1.8s linear infinite;
+}
+
+.topo-row > i.oneway-in::after {
+  display: none;
+}
+
+.topo-row > i.thick.oneway-in {
+  width: clamp(2rem, 5vw, 3.1rem);
+  height: 2.5px;
+  margin-inline: 0.1rem;
+  opacity: 1;
+}
+
 .topo-note {
   margin: 0.9rem 0 0;
   padding-top: 0.85rem;
@@ -650,7 +982,7 @@ body {
   font-size: 0.95rem;
 }
 
-/* —— install badges —— */
+/* -- install badges -- */
 .store-badges {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -728,7 +1060,7 @@ a.store-badge:hover {
   margin-top: 1.1rem;
 }
 
-/* —— footer —— */
+/* -- footer -- */
 .footer {
   margin-top: var(--section-gap);
   padding-top: 1.55rem;
@@ -757,7 +1089,7 @@ a.store-badge:hover {
   color: var(--cyan-2);
 }
 
-/* —— motion —— */
+/* -- motion -- */
 .reveal {
   opacity: 0;
   transform: translateY(12px);
@@ -814,10 +1146,16 @@ a.store-badge:hover {
   .clock::before,
   .neural-field path.axon-pulse,
   .neural-field .halo,
-  .topo-row i::after,
+  .topo-row > i::after,
+  .topo-row > i.oneway-in,
+  .topo-row > i.thick.bidir::before,
+  .topo-row > i.thick.bidir::after,
+  .prompt-pulse::after,
+  .topo-node.fiber-node .browser-body::after,
   .chain::before,
   .clock .core,
-  .hub-label::before {
+  .topo-node.fiber-node .node-mark,
+  .topo-node.hub .hub-mark {
     animation: none !important;
   }
 

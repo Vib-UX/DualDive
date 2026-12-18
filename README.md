@@ -36,7 +36,7 @@ Remote demo layout: one host PC runs matchmaking, `fnn`, and the battle terminal
 | Fiber `fnn` JSON-RPC | `:8227` | Cloudflare quick tunnel |
 | Fiber `fnn` P2P | `:8228` | ngrok TCP |
 | Battle terminal (Vite) | `:4180` | usually local; `/fiber-rpc` proxies to `fnn` |
-| CKB L1 | — | `https://testnet.ckbapp.dev/` |
+| CKB L1 | - | `https://testnet.ckbapp.dev/` |
 
 ### Demo connection sequence
 
@@ -204,7 +204,7 @@ From this checkout:
 claude --plugin-dir ./packages/claude-mod
 ```
 
-Then `/dualdive` — pick Chess or Flappy, prompt to enter the queue. The person plays; the agent does not.
+Then `/dualdive`, pick Chess or Flappy, prompt to enter the queue. The person plays; the agent does not.
 
 ## Live Fiber test transactions
 
