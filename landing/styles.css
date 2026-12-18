@@ -374,42 +374,16 @@ body {
   color: var(--cyan);
 }
 
-/* —— reel placeholder —— */
-.reel-placeholder {
+/* —— demo reel —— */
+.reel {
   display: block;
   width: 100%;
   margin: 1.5rem 0 0;
-  padding: clamp(2.4rem, 6vh, 3.6rem) 1.25rem;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background:
-    radial-gradient(ellipse at 30% 40%, rgba(61, 224, 255, 0.06), transparent 55%),
-    radial-gradient(ellipse at 70% 60%, rgba(91, 140, 255, 0.05), transparent 50%),
-    #05080f;
-  text-align: center;
-}
-
-.reel-kicker {
-  margin: 0 0 0.35rem;
-  color: var(--faint);
-  font-size: 0.82rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.reel-title {
-  margin: 0 0 0.45rem;
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: 1.35rem;
-  color: var(--ink);
-}
-
-.reel-note {
-  margin: 0 auto;
-  max-width: 28rem;
-  color: var(--muted);
-  font-size: 0.95rem;
+  background: #000;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
 }
 
 /* —— games / chips —— */
@@ -445,6 +419,11 @@ body {
   color: var(--cyan);
   line-height: 1;
   filter: drop-shadow(0 0 6px rgba(61, 224, 255, 0.35));
+}
+
+.piece.flappy-bird {
+  color: var(--cyan);
+  filter: drop-shadow(0 0 6px rgba(61, 224, 255, 0.45));
 }
 
 .games strong {
@@ -710,21 +689,17 @@ a.store-badge:hover {
   border-radius: 0.4rem;
 }
 
-.badge-logo.codex-mark,
-.badge-logo.claude-mark {
-  display: grid;
-  place-items: center;
-  font-family: var(--serif);
-  font-weight: 600;
-  font-size: 0.78rem;
-  letter-spacing: -0.02em;
-  color: var(--bg);
-  background: var(--muted);
+.badge-logo.claude-logo,
+.badge-logo.openai-logo,
+.badge-logo.ovsx-logo {
+  display: block;
 }
 
-.badge-logo.claude-mark {
-  background: #d97757;
-  color: #fff;
+.badge-logo.ovsx-logo {
+  padding: 0.15rem 0.2rem;
+  box-sizing: border-box;
+  background: #141018;
+  border-radius: 0.4rem;
 }
 
 .badge-copy {
