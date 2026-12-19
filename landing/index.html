@@ -15,7 +15,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:ital,wght@0,400;0,500;0,600;1,500&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=fiber-row-9" />
+    <link rel="stylesheet" href="./styles.css?v=arch-sections-11" />
   </head>
   <body>
     <div class="page">
@@ -297,6 +297,77 @@
               PEER A and PEER B wait on agents. Pot paid by keysend.
             </p>
           </div>
+
+        </section>
+
+        <section id="arch-funding" class="section arch-section reveal">
+          <p class="kicker">Architecture</p>
+          <h2>Channel funding</h2>
+          <p class="section-lede">
+            Dual-funded Nervos Fiber channels open between each browser WASM node and the DualDive
+            relay.
+          </p>
+          <figure class="arch-gif">
+            <img
+              src="./channel-funding.gif"
+              alt="DualDive channel funding over Nervos Fiber"
+              width="880"
+              height="495"
+              loading="lazy"
+            />
+          </figure>
+        </section>
+
+        <section id="arch-stakes" class="section arch-section reveal">
+          <p class="kicker">Architecture</p>
+          <h2>Stake invoices</h2>
+          <p class="section-lede">
+            Match stakes lock as Fiber invoices on those channels while both agents keep building.
+          </p>
+          <figure class="arch-gif">
+            <img
+              src="./stake-invoices.gif"
+              alt="DualDive stake invoices on Fiber channels"
+              width="880"
+              height="495"
+              loading="lazy"
+            />
+          </figure>
+        </section>
+
+        <section id="arch-settlement" class="section arch-section reveal">
+          <p class="kicker">Architecture</p>
+          <h2>Settlement</h2>
+          <p class="section-lede">
+            When the match ends, the pot settles on-channel - no L1 send for the payout path.
+          </p>
+          <figure class="arch-gif">
+            <img
+              src="./settlement.gif"
+              alt="DualDive on-channel settlement after the match"
+              width="880"
+              height="495"
+              loading="lazy"
+            />
+          </figure>
+        </section>
+
+        <section id="arch-remote" class="section arch-section reveal">
+          <p class="kicker">Architecture</p>
+          <h2>Remote demo layout</h2>
+          <p class="section-lede">
+            One host runs matchmaking and fnn; peers reach it through public tunnels for the remote
+            demo.
+          </p>
+          <figure class="arch-gif">
+            <img
+              src="./remote-demo-layout.gif"
+              alt="DualDive remote demo layout with relay tunnels"
+              width="880"
+              height="495"
+              loading="lazy"
+            />
+          </figure>
         </section>
 
         <section id="install" class="section reveal">

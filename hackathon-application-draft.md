@@ -1,3 +1,93 @@
+## Quest form (project pitch / demo / hosted / roadmap)
+
+### 1. Project pitch *(Type: content)*
+
+DualDive is a peer-to-peer battle arena that runs *inside* the agent wait: two developers on Cursor, Claude, or another coding agent stake the prompt cost in CKB over **Nervos Fiber**, play Chess or Flappy while both agents keep building, and settle the pot on-channel when the wait ends. It is for agentic-IDE builders who already burn idle minutes between prompts. They use it so that wait funds the next prompt with skill instead of leaking into short-form scroll, and so micropayment settlement does not wait on an L1 block. Full product walkthrough: https://youtu.be/5IpMY-uSsAc
+
+**Links**
+- Demo video: https://youtu.be/5IpMY-uSsAc
+- https://github.com/Vib-UX/DualDive
+- https://open-vsx.org/extension/dualdive/dualdive-ide
+
+---
+
+### 2. Demo video *(Type: content)*
+
+**Video (primary):** https://youtu.be/5IpMY-uSsAc  
+Landing also embeds a local reel: https://github.com/Vib-UX/DualDive/tree/main/landing
+
+**Journey shown (in https://youtu.be/5IpMY-uSsAc)**
+- Two peers wait on agents, open the DualDive battle surface, and enter a Chess or Flappy match
+- Each side uses a browser **WASM Fiber** node dual-funded to the DualDive relay `fnn`
+- Prompt-cost stakes move as Fiber channel payments (invoices / keysend-style settlement on-channel)
+- Winner sees reward / stake labels in the activity feed when the match ends
+
+**Mocked / call-outs in the reel**
+- Tunnel endpoints (ngrok / Cloudflare) are session-specific and may not be live in the video
+- Mainnet liquidity and production hosted relay are not claimed; demo is CKB **testnet** Fiber
+- Claude / Codex install surfaces are marked coming soon on the landing; Cursor path is the shipped Open VSX extension
+
+---
+
+### 3. Hosted demo (or interface) and testing instructions *(Type: content)*
+
+**Watch first**
+- Product demo video: https://youtu.be/5IpMY-uSsAc (Fiber path and UI match what judges should expect)
+
+**Product interface (shipped)**
+- Open VSX extension: https://open-vsx.org/extension/dualdive/dualdive-ide (publisher `dualdive`, **dualdive-ide 0.1.8**)
+- Landing: clone the repo and open `landing/index.html`, or browse https://github.com/Vib-UX/DualDive/tree/main/landing
+- Repo + architecture: https://github.com/Vib-UX/DualDive
+
+**How Fiber shows up (same path as the video)**
+- Each player runs an in-browser `fiber-js` / WASM node and opens a dual-funded channel to the DualDive relay `fnn`
+- Match stakes settle as channel payments when the game ends (no L1 send per move)
+- On-chain channel proofs (testnet): https://github.com/Vib-UX/DualDive/blob/main/README.md#live-fiber-test-transactions  
+  Example channel open: https://testnet.explorer.nervos.org/transaction/0x2cdafcdd6ffa88afeeeb0ddde74bc47f9dec1e1503ffa5465edb74386ba15a44
+
+**Judge test path (local)**
+1. Watch https://youtu.be/5IpMY-uSsAc for the complete Fiber user journey
+2. Install **dualdive-ide 0.1.8** from Open VSX in Cursor / VS Code
+3. Clone https://github.com/Vib-UX/DualDive and run the battle terminal: `cd demo/fiber-wallet && npm install && npm run dev` (Vite on `:4180`)
+4. Run relay + `fnn` per README (CKB testnet RPC `https://testnet.ckbapp.dev/`); open dual-funded channels; join Chess or Flappy; stake and settle on-channel
+5. If remote: point `/fiber-rpc` and matchmaking WebSocket at the host tunnels described in README Technical architecture (tunnels are ephemeral; expect to re-provision)
+
+**Honest limits**
+- No always-on public hosted matchmaking URL in-repo; demo is extension + local/remote relay you control
+- Testnet CKB / Fiber liquidity required for real channel opens
+
+---
+
+### 4. What works now and what comes next *(Type: content)*
+
+**Works today**
+- Dual-funded Nervos Fiber channels (browser WASM ↔ relay `fnn`) on CKB testnet
+- Matchmaking lobby; Chess and Flappy; prompt-cost stake invoices; on-channel pot / refund settlement
+- **dualdive-ide 0.1.8** on Open VSX (Cursor / VS Code path)
+- Landing page with Fiber topo story (PEER A / WASMFiber / DualDive / PEER B)
+- Product demo video: https://youtu.be/5IpMY-uSsAc
+- Explorer-backed channel open / close / top-up txs documented in README
+
+**Mocked or incomplete**
+- Claude plugin path and Codex surface: landing marks **Coming soon** (not a finished install flow)
+- Production always-on hosted relay / mainnet liquidity: not shipped
+- Tunnel URLs in architecture notes are session demos, not permanent infra
+- Stronger wallet / channel UX and force-close hardening still needed before real mainnet funds
+
+**Next**
+- Polish Claude install; ship Codex surface
+- Production relay hosting + clearer channel onboarding
+- Mainnet liquidity and expert review before real stakes
+- More demos beyond https://youtu.be/5IpMY-uSsAc; validate rematch / habit signals from dogfooding
+
+**Since Quest 2**
+- Landing Fiber visualization rewritten as human→agent→WASMFiber→DualDive story with browser chrome and bidir channel rails
+- Hackathon draft answers tightened with market research + Open VSX proof links
+- README Technical architecture + live Fiber explorer table for judge verification
+- Published walkthrough video for judges: https://youtu.be/5IpMY-uSsAc
+
+---
+
 # DualDive: Hackathon Application Draft
 
 **Status:** Draft only, not submitted.  

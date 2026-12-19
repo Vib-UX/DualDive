@@ -990,6 +990,20 @@ body {
   font-size: 0.95rem;
 }
 
+.arch-section .arch-gif {
+  margin: 1.15rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(12, 18, 32, 0.72);
+  overflow: hidden;
+}
+
+.arch-section .arch-gif img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* -- install badges -- */
 .store-badges {
   display: grid;
