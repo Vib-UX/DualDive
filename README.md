@@ -8,6 +8,10 @@ Two people are waiting on an agent, one in Cursor, one in Claude. They play ches
 
 Each player's tab runs a `fiber-js` node and opens a dual-funded channel to one native `fnn` on the relay. That node uses the public CKB RPC `https://testnet.ckbapp.dev/` and does not need a local CKB full node. Match stakes move as settled TLC payments on those channels (commitment updates), not hold invoices.
 
+### Stake invoices
+
+![DualDive stake invoices on Fiber channels](landing/stake-invoices.gif)
+
 At match start the relay creates two normal invoices (`new_invoice` with amount and expiry, no `payment_hash`). Each player pays their invoice with `send_payment`. When both are `Paid`, the stake amount sits in the relay's channel balance.
 
 - A win: the relay `send_payment`s the pot to the winner over their channel.
@@ -28,7 +32,15 @@ The relay suite covers this with a JSON-RPC stand-in. A live check of fnn 0.10.1
 
 ## Technical architecture
 
-Remote demo layout: one host PC runs matchmaking, `fnn`, and the battle terminal. Player A (Cursor) and player B (Claude / second machine) reach it through public tunnels.
+### Channel funding
+
+![DualDive channel funding over Nervos Fiber](landing/channel-funding.gif)
+
+PEER is DualDive.
+
+### Settlement
+
+![DualDive on-channel settlement after the match](landing/settlement.gif)
 
 | Piece | Local | Public front |
 |---|---|---|
@@ -39,6 +51,10 @@ Remote demo layout: one host PC runs matchmaking, `fnn`, and the battle terminal
 | CKB L1 | - | `https://testnet.ckbapp.dev/` |
 
 ### Demo connection sequence
+
+Remote demo layout: one host PC runs matchmaking, `fnn`, and the battle terminal. Player A (Cursor) and player B (Claude / second machine) reach it through public tunnels.
+
+![DualDive remote demo layout with relay tunnels](landing/remote-demo-layout.gif)
 
 ```mermaid
 sequenceDiagram

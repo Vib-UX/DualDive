@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DualDive README preview</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: ui-sans-serif, system-ui, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1.25rem 3rem; line-height: 1.5; }
+  h1 { font-size: 1.75rem; margin-bottom: 0.5rem; }
+  h2 { margin-top: 2.25rem; border-bottom: 1px solid color-mix(in oklab, CanvasText 18%, transparent); padding-bottom: 0.35rem; }
+  h3 { margin-top: 1.5rem; }
+  img { display: block; width: min(100%, 880px); height: auto; margin: 0.75rem 0 1.25rem; border-radius: 6px; }
+  p { opacity: 0.92; }
+  .note { font-size: 0.9rem; opacity: 0.7; margin-bottom: 1.5rem; }
+  .caption { margin-top: -0.5rem; margin-bottom: 1.25rem; }
+</style>
+</head>
+<body>
+<p class="note">Rendered preview of README GIF sections (local)</p>
+<h1>DualDive</h1>
+<h2>Fiber stakes</h2>
+<p>Stake invoices lock match stakes on Fiber channels while both agents keep building.</p>
+<img src="landing/stake-invoices.gif" alt="DualDive stake invoices on Fiber channels" width="880" height="495"/>
+<h2>Technical architecture</h2>
+<h3>Channel funding</h3>
+<img src="landing/channel-funding.gif" alt="DualDive channel funding over Nervos Fiber" width="880" height="495"/>
+<p class="caption">PEER is DualDive.</p>
+<h3>Settlement</h3>
+<img src="landing/settlement.gif" alt="DualDive on-channel settlement after the match" width="880" height="495"/>
+<h3>Demo connection sequence</h3>
+<p>Remote demo layout: one host PC runs matchmaking, <code>fnn</code>, and the battle terminal. Player A (Cursor) and player B (Claude / second machine) reach it through public tunnels.</p>
+<img src="landing/remote-demo-layout.gif" alt="DualDive remote demo layout with relay tunnels" width="880" height="495"/>
+</body>
+</html>
