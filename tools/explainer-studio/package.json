@@ -1,0 +1,23 @@
+{
+  "name": "@dualdive/explainer-studio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Topic-agnostic long-form hand-drawn explainer video studio (Rough.js + Virgil + GSAP).",
+  "type": "commonjs",
+  "bin": {
+    "explainer-studio": "./render.js"
+  },
+  "scripts": {
+    "render": "node render.js",
+    "validate": "node render.js --validate",
+    "test": "node --test test/*.test.js",
+    "stills:dualdive": "node render.js --spec examples/dualdive-30s.json --stills contact",
+    "render:dualdive": "node render.js --spec examples/dualdive-30s.json --out renders/dualdive-30s.mp4"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "puppeteer-core": "^24.15.0"
+  }
+}

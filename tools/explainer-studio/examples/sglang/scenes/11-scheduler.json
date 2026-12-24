@@ -1,0 +1,31 @@
+{
+  "id": "scheduler",
+  "start": 475,
+  "end": 540,
+  "chapter": "runtime",
+  "narration": "The scheduler batches decode steps across live requests. Cache-aware scheduling prefers requests whose prefixes are already resident, which raises hit rate.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 58, "text": "Cache-aware scheduling", "size": 36 },
+    { "type": "box", "id": "q", "x": 70, "y": 150, "w": 300, "h": 420, "seed": 2001, "stroke": "muted", "title": "Waiting", "lines": [{ "text": "req 17  hit", "size": 24, "fill": "emerald" }, { "text": "req 18  miss", "size": 24, "fill": "amber" }, { "text": "req 19  hit", "size": 24, "fill": "emerald" }, { "text": "req 20  partial", "size": 24 }] },
+    { "type": "arrow", "id": "pick", "points": [[370, 360], [450, 360], [530, 360]], "seed": 2011, "stroke": "emerald", "label": "prefer hits", "labelX": 450, "labelY": 318, "labelFill": "emerald" },
+    { "type": "box", "id": "batch", "x": 530, "y": 200, "w": 300, "h": 280, "seed": 2021, "stroke": "cyan", "title": "Decode batch", "subtitle": "continuous batching" },
+    { "type": "arrow", "id": "to-gpu", "points": [[830, 340], [900, 340], [970, 340]], "seed": 2031, "stroke": "amber" },
+    { "type": "box", "id": "gpu", "x": 970, "y": 230, "w": 240, "h": 220, "seed": 2041, "stroke": "amber", "fill": "#3a2a0c", "title": "GPU", "titleFill": "amber" },
+    { "type": "packet", "id": "pk1", "path": "pick", "color": "emerald" },
+    { "type": "packet", "id": "pk2", "path": "to-gpu", "color": "amber" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "q", "at": 0.4, "duration": 0.6 },
+    { "type": "fade", "target": "q", "at": 0.8, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "pick", "at": 1.2, "duration": 0.5 },
+    { "type": "fade", "target": "pick", "at": 1.5, "duration": 0.3, "textsOnly": true },
+    { "type": "packet", "target": "pk1", "path": "pick", "at": 1.7, "duration": 0.8 },
+    { "type": "draw", "target": "batch", "at": 2.1, "duration": 0.6 },
+    { "type": "fade", "target": "batch", "at": 2.5, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "to-gpu", "at": 2.8, "duration": 0.4 },
+    { "type": "packet", "target": "pk2", "path": "to-gpu", "at": 3.1, "duration": 0.8 },
+    { "type": "draw", "target": "gpu", "at": 3.4, "duration": 0.6 },
+    { "type": "fade", "target": "gpu", "at": 3.8, "duration": 0.3, "textsOnly": true }
+  ]
+}

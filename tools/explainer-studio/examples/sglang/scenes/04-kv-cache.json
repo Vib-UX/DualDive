@@ -1,0 +1,35 @@
+{
+  "id": "kv-cache",
+  "start": 115,
+  "end": 175,
+  "chapter": "kv",
+  "narration": "A paged KV cache stores blocks of tokens. Two requests that share a prefix can point at the same physical blocks instead of duplicating them.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 62, "text": "Paged KV blocks", "size": 38 },
+    { "type": "box", "id": "b1", "x": 120, "y": 180, "w": 180, "h": 90, "seed": 1301, "stroke": "amber", "fill": "#3a2a0c", "title": "sys 0-15", "titleFill": "amber", "titleSize": 24 },
+    { "type": "box", "id": "b2", "x": 330, "y": 180, "w": 180, "h": 90, "seed": 1311, "stroke": "amber", "fill": "#3a2a0c", "title": "sys 16-31", "titleFill": "amber", "titleSize": 24 },
+    { "type": "box", "id": "b3", "x": 540, "y": 180, "w": 180, "h": 90, "seed": 1321, "stroke": "cyan", "title": "A 32-47", "titleSize": 24 },
+    { "type": "box", "id": "b4", "x": 750, "y": 180, "w": 180, "h": 90, "seed": 1331, "stroke": "violet", "title": "B 32-47", "titleSize": 24 },
+    { "type": "box", "id": "req-a", "x": 180, "y": 400, "w": 360, "h": 140, "seed": 1341, "stroke": "cyan", "title": "Request A", "subtitle": "maps to sys + A blocks" },
+    { "type": "box", "id": "req-b", "x": 740, "y": 400, "w": 360, "h": 140, "seed": 1351, "stroke": "violet", "title": "Request B", "subtitle": "maps to sys + B blocks" },
+    { "type": "arrow", "id": "map-a", "points": [[360, 400], [300, 320], [210, 270]], "seed": 1361, "stroke": "cyan" },
+    { "type": "arrow", "id": "map-b", "points": [[920, 400], [500, 320], [420, 270]], "seed": 1371, "stroke": "violet" },
+    { "type": "callout", "id": "note", "x": 340, "y": 580, "w": 600, "h": 70, "seed": 1381, "stroke": "emerald", "text": "Shared prefix blocks stay resident", "size": 28, "titleFill": "emerald" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "b1", "at": 0.4, "duration": 0.4 },
+    { "type": "draw", "target": "b2", "at": 0.55, "duration": 0.4 },
+    { "type": "draw", "target": "b3", "at": 0.7, "duration": 0.4 },
+    { "type": "draw", "target": "b4", "at": 0.85, "duration": 0.4 },
+    { "type": "staggerFade", "targets": ["b1", "b2", "b3", "b4"], "at": 1.1, "each": 0.08 },
+    { "type": "draw", "target": "req-a", "at": 1.6, "duration": 0.5 },
+    { "type": "draw", "target": "req-b", "at": 1.8, "duration": 0.5 },
+    { "type": "fade", "target": "req-a", "at": 2.1, "duration": 0.3, "textsOnly": true },
+    { "type": "fade", "target": "req-b", "at": 2.2, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "map-a", "at": 2.5, "duration": 0.5 },
+    { "type": "draw", "target": "map-b", "at": 2.7, "duration": 0.5 },
+    { "type": "draw", "target": "note", "at": 3.3, "duration": 0.5 },
+    { "type": "fade", "target": "note", "at": 3.7, "duration": 0.3, "textsOnly": true }
+  ]
+}

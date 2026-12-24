@@ -1,0 +1,19 @@
+{
+  "id": "hit-miss",
+  "start": 320,
+  "end": 375,
+  "chapter": "radix",
+  "narration": "On a hit, the matcher returns cached node pointers. On a miss, SGLang inserts a new edge and prefills only the unmatched tail.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 62, "text": "Match, then insert", "size": 38 },
+    { "type": "box", "id": "hit", "x": 90, "y": 160, "w": 520, "h": 420, "seed": 1701, "stroke": "emerald", "title": "Hit", "titleFill": "emerald", "lines": [{ "text": "walk radix tree", "size": 26 }, { "text": "lock matched nodes", "size": 26 }, { "text": "skip prefix prefill", "size": 26 }, { "text": "decode from cached KV", "size": 26 }] },
+    { "type": "box", "id": "miss", "x": 670, "y": 160, "w": 520, "h": 420, "seed": 1711, "stroke": "amber", "title": "Miss / partial", "titleFill": "amber", "lines": [{ "text": "match shared ancestor", "size": 26 }, { "text": "split edge if needed", "size": 26 }, { "text": "insert new child", "size": 26 }, { "text": "prefill unmatched tail", "size": 26 }] }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "hit", "at": 0.4, "duration": 0.7 },
+    { "type": "fade", "target": "hit", "at": 0.9, "duration": 0.4, "textsOnly": true },
+    { "type": "draw", "target": "miss", "at": 1.3, "duration": 0.7 },
+    { "type": "fade", "target": "miss", "at": 1.8, "duration": 0.4, "textsOnly": true }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "id": "hook",
+  "start": 20,
+  "end": 65,
+  "chapter": "hook",
+  "narration": "Chat, tools, and agents keep sending the same system prompt. If the server recomputes that prefix every time, latency and GPU memory both suffer.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 62, "text": "The same prefix, over and over", "size": 38 },
+    { "type": "box", "id": "sys", "x": 80, "y": 160, "w": 340, "h": 150, "seed": 1101, "stroke": "amber", "fill": "#3a2a0c", "title": "System prompt", "subtitle": "shared by every request", "titleFill": "amber" },
+    { "type": "box", "id": "r1", "x": 500, "y": 140, "w": 300, "h": 110, "seed": 1111, "stroke": "cyan", "title": "Request A", "subtitle": "tool call" },
+    { "type": "box", "id": "r2", "x": 500, "y": 280, "w": 300, "h": 110, "seed": 1121, "stroke": "violet", "title": "Request B", "subtitle": "follow-up" },
+    { "type": "box", "id": "r3", "x": 500, "y": 420, "w": 300, "h": 110, "seed": 1131, "stroke": "emerald", "title": "Request C", "subtitle": "agent turn" },
+    { "type": "arrow", "id": "a1", "points": [[420, 220], [460, 190], [500, 195]], "seed": 1141, "stroke": "cyan" },
+    { "type": "arrow", "id": "a2", "points": [[420, 235], [460, 320], [500, 335]], "seed": 1151, "stroke": "violet" },
+    { "type": "arrow", "id": "a3", "points": [[420, 250], [455, 450], [500, 475]], "seed": 1161, "stroke": "emerald" },
+    { "type": "callout", "id": "cost", "x": 860, "y": 250, "w": 340, "h": 160, "seed": 1171, "stroke": "amber", "title": "Naive cost", "subtitle": "recompute prefix x N", "titleFill": "amber", "subtitleFill": "muted" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.5 },
+    { "type": "draw", "target": "sys", "at": 0.5, "duration": 0.7 },
+    { "type": "fade", "target": "sys", "at": 1.0, "duration": 0.4, "textsOnly": true },
+    { "type": "draw", "target": "r1", "at": 1.4, "duration": 0.5 },
+    { "type": "draw", "target": "r2", "at": 1.7, "duration": 0.5 },
+    { "type": "draw", "target": "r3", "at": 2.0, "duration": 0.5 },
+    { "type": "fade", "target": "r1", "at": 1.8, "duration": 0.3, "textsOnly": true },
+    { "type": "fade", "target": "r2", "at": 2.1, "duration": 0.3, "textsOnly": true },
+    { "type": "fade", "target": "r3", "at": 2.4, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "a1", "at": 2.6, "duration": 0.4 },
+    { "type": "draw", "target": "a2", "at": 2.8, "duration": 0.4 },
+    { "type": "draw", "target": "a3", "at": 3.0, "duration": 0.4 },
+    { "type": "draw", "target": "cost", "at": 3.6, "duration": 0.6 },
+    { "type": "pop", "target": "cost", "at": 4.1, "duration": 0.4, "textsOnly": true }
+  ]
+}

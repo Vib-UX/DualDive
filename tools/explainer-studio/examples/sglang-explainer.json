@@ -1,0 +1,39 @@
+{
+  "title": "SGLang RadixAttention Explainer",
+  "fps": 30,
+  "width": 1280,
+  "height": 720,
+  "audio": "voiceover/sglang.wav",
+  "theme": {
+    "bg": "#0A0A0A",
+    "cyan": "#6EC6FF",
+    "violet": "#B79CFF",
+    "amber": "#F5B84B",
+    "emerald": "#4ADE80"
+  },
+  "chapters": [
+    { "id": "hook", "title": "Why prefix reuse matters", "start": 0 },
+    { "id": "kv", "title": "KV cache and shared prefixes", "start": 65 },
+    { "id": "radix", "title": "RadixAttention", "start": 235 },
+    { "id": "runtime", "title": "Scheduling, memory, and serving", "start": 430 },
+    { "id": "close", "title": "Recap", "start": 700 }
+  ],
+  "scenes": [
+    { "file": "sglang/scenes/01-title.json" },
+    { "file": "sglang/scenes/02-hook.json" },
+    { "file": "sglang/scenes/03-serving-problem.json" },
+    { "file": "sglang/scenes/04-kv-cache.json" },
+    { "file": "sglang/scenes/05-prefix-sharing.json" },
+    { "file": "sglang/scenes/06-chapter-radix.json" },
+    { "file": "sglang/scenes/07-radix-tree.json" },
+    { "file": "sglang/scenes/08-hit-miss.json" },
+    { "file": "sglang/scenes/09-code-node.json" },
+    { "file": "sglang/scenes/10-broll-dashboard.json" },
+    { "file": "sglang/scenes/11-scheduler.json" },
+    { "file": "sglang/scenes/12-eviction.json" },
+    { "file": "sglang/scenes/13-compare.json" },
+    { "file": "sglang/scenes/14-lifecycle.json" },
+    { "file": "sglang/scenes/15-recap.json" },
+    { "file": "sglang/scenes/16-endcard.json" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "compare",
+  "start": 595,
+  "end": 650,
+  "chapter": "runtime",
+  "narration": "Compared with a naive per-request cache, RadixAttention shares prefixes across the whole server. The gain shows up as lower time-to-first-token on repeated prompts.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 58, "text": "Naive cache vs RadixAttention", "size": 36 },
+    { "type": "box", "id": "naive", "x": 90, "y": 150, "w": 520, "h": 420, "seed": 2201, "stroke": "muted", "title": "Naive", "lines": [{ "text": "cache per request", "size": 26 }, { "text": "duplicate system KV", "size": 26 }, { "text": "prefill every arrival", "size": 26 }, { "text": "memory grows with N", "size": 26 }] },
+    { "type": "box", "id": "radix", "x": 670, "y": 150, "w": 520, "h": 420, "seed": 2211, "stroke": "emerald", "fill": "#0f3b24", "title": "RadixAttention", "titleFill": "emerald", "lines": [{ "text": "cache per prefix", "size": 26 }, { "text": "share system KV", "size": 26 }, { "text": "prefill unmatched tail", "size": 26 }, { "text": "memory grows with unique tokens", "size": 26 }] }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "naive", "at": 0.4, "duration": 0.7 },
+    { "type": "fade", "target": "naive", "at": 0.9, "duration": 0.4, "textsOnly": true },
+    { "type": "draw", "target": "radix", "at": 1.3, "duration": 0.7 },
+    { "type": "fade", "target": "radix", "at": 1.8, "duration": 0.4, "textsOnly": true }
+  ]
+}

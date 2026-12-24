@@ -1,0 +1,37 @@
+{
+  "id": "radix-tree",
+  "start": 255,
+  "end": 320,
+  "chapter": "radix",
+  "narration": "Each edge is a token span. A walk from the root matches the longest cached prefix. Children split when two requests diverge.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 54, "text": "Radix tree of token prefixes", "size": 36 },
+    { "type": "circle", "id": "root", "cx": 640, "cy": 150, "r": 36, "seed": 1601, "stroke": "amber", "label": "root", "labelFill": "amber" },
+    { "type": "pipe", "id": "e-sys", "points": [[640, 186], [640, 230], [640, 268]], "seed": 1611, "stroke": "amber", "label": "system prompt", "labelX": 760, "labelY": 230 },
+    { "type": "circle", "id": "n-sys", "cx": 640, "cy": 310, "r": 42, "seed": 1621, "stroke": "amber", "fill": "#3a2a0c", "label": "sys", "labelFill": "amber" },
+    { "type": "arrow", "id": "e-a", "points": [[600, 340], [480, 400], [400, 450]], "seed": 1631, "stroke": "cyan", "label": "tool A", "labelX": 430, "labelY": 390, "labelFill": "cyan" },
+    { "type": "arrow", "id": "e-b", "points": [[680, 340], [800, 400], [880, 450]], "seed": 1641, "stroke": "violet", "label": "tool B", "labelX": 850, "labelY": 390, "labelFill": "violet" },
+    { "type": "circle", "id": "n-a", "cx": 360, "cy": 500, "r": 40, "seed": 1651, "stroke": "cyan", "label": "A", "labelFill": "cyan" },
+    { "type": "circle", "id": "n-b", "cx": 920, "cy": 500, "r": 40, "seed": 1661, "stroke": "violet", "label": "B", "labelFill": "violet" },
+    { "type": "callout", "id": "note", "x": 300, "y": 590, "w": 680, "h": 70, "seed": 1671, "stroke": "emerald", "text": "Longest prefix match = reusable KV span", "size": 28, "titleFill": "emerald" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "root", "at": 0.4, "duration": 0.5 },
+    { "type": "fade", "target": "root", "at": 0.7, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "e-sys", "at": 0.9, "duration": 0.5 },
+    { "type": "fade", "target": "e-sys", "at": 1.2, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "n-sys", "at": 1.4, "duration": 0.5 },
+    { "type": "fade", "target": "n-sys", "at": 1.7, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "e-a", "at": 2.0, "duration": 0.5 },
+    { "type": "draw", "target": "e-b", "at": 2.2, "duration": 0.5 },
+    { "type": "fade", "target": "e-a", "at": 2.4, "duration": 0.3, "textsOnly": true },
+    { "type": "fade", "target": "e-b", "at": 2.5, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "n-a", "at": 2.7, "duration": 0.4 },
+    { "type": "draw", "target": "n-b", "at": 2.9, "duration": 0.4 },
+    { "type": "fade", "target": "n-a", "at": 3.1, "duration": 0.3, "textsOnly": true },
+    { "type": "fade", "target": "n-b", "at": 3.2, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "note", "at": 3.6, "duration": 0.5 },
+    { "type": "fade", "target": "note", "at": 4.0, "duration": 0.3, "textsOnly": true }
+  ]
+}

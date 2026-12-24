@@ -1,0 +1,16 @@
+{
+  "id": "code-node",
+  "start": 375,
+  "end": 430,
+  "chapter": "radix",
+  "narration": "A tree node stores the token span, child map, and a pointer into the KV pool. Matching is a string walk; insertion splits an edge when prefixes diverge.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 54, "text": "Node sketch", "size": 36 },
+    { "type": "code", "id": "code", "x": 90, "y": 110, "w": 1100, "h": 500, "seed": 1801, "language": "python", "size": 20, "tag": "conceptual", "code": "class TreeNode:\n    def __init__(self):\n        self.children = {}      # first token -> child\n        self.key = []           # token span on this edge\n        self.value = None       # KV pool indices\n        self.lock = 0           # pins while a request runs\n\ndef match_prefix(root, tokens):\n    node, i = root, 0\n    while i < len(tokens) and tokens[i] in node.children:\n        child = node.children[tokens[i]]\n        # consume the child's key while it matches\n        i = advance(child.key, tokens, i)\n        node = child\n    return node, i  # i = cached prefix length" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "code", "at": 0.4, "duration": 0.7 },
+    { "type": "fade", "target": "code", "at": 1.0, "duration": 0.5, "textsOnly": true }
+  ]
+}
