@@ -1,0 +1,22 @@
+{
+  "id": "recap",
+  "start": 700,
+  "end": 735,
+  "chapter": "close",
+  "narration": "Remember three ideas: KV cache stores attention state, a radix tree indexes shared prefixes, and the scheduler plus eviction policy keep the hot prefixes resident.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 70, "text": "Three ideas to keep", "size": 40 },
+    { "type": "box", "id": "i1", "x": 80, "y": 180, "w": 340, "h": 360, "seed": 2401, "stroke": "cyan", "title": "KV cache", "subtitle": "reuse attention state", "lines": [{ "text": "prefill writes K/V", "size": 24 }, { "text": "decode reads K/V", "size": 24 }] },
+    { "type": "box", "id": "i2", "x": 470, "y": 180, "w": 340, "h": 360, "seed": 2411, "stroke": "amber", "fill": "#3a2a0c", "title": "Radix tree", "titleFill": "amber", "subtitle": "index shared prefixes", "lines": [{ "text": "longest match", "size": 24 }, { "text": "split on diverge", "size": 24 }] },
+    { "type": "box", "id": "i3", "x": 860, "y": 180, "w": 340, "h": 360, "seed": 2421, "stroke": "emerald", "title": "Runtime", "titleFill": "emerald", "subtitle": "schedule and evict", "lines": [{ "text": "prefer cache hits", "size": 24 }, { "text": "LRU unlocked leaves", "size": 24 }] }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "i1", "at": 0.4, "duration": 0.6 },
+    { "type": "fade", "target": "i1", "at": 0.8, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "i2", "at": 1.1, "duration": 0.6 },
+    { "type": "fade", "target": "i2", "at": 1.5, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "i3", "at": 1.8, "duration": 0.6 },
+    { "type": "fade", "target": "i3", "at": 2.2, "duration": 0.3, "textsOnly": true }
+  ]
+}

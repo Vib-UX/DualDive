@@ -1,0 +1,16 @@
+{
+  "id": "broll-dashboard",
+  "start": 430,
+  "end": 475,
+  "chapter": "runtime",
+  "narration": "B-roll slot: drop in a real SGLang dashboard or terminal capture. Until then the placeholder keeps timing and chapter structure intact.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 54, "text": "Serving dashboard  ·  B-roll", "size": 34 },
+    { "type": "broll", "id": "dash", "x": 80, "y": 100, "w": 1120, "h": 520, "seed": 1901, "stroke": "amber", "label": "B-ROLL  ·  SGLang metrics", "hint": "swap examples/sglang/broll/dashboard.mp4", "src": "sglang/broll/dashboard.mp4", "fullScene": false }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "dash", "at": 0.4, "duration": 0.8 },
+    { "type": "fade", "target": "dash", "at": 1.0, "duration": 0.4, "textsOnly": true }
+  ]
+}

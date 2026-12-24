@@ -1,0 +1,23 @@
+{
+  "id": "eviction",
+  "start": 540,
+  "end": 595,
+  "chapter": "runtime",
+  "narration": "When the KV pool fills, unlocked leaves are evicted first. Locked nodes stay because a live request still needs them. LRU over tree leaves is the usual policy.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 58, "text": "Evict unlocked leaves", "size": 36 },
+    { "type": "bar", "id": "pool", "x": 180, "y": 150, "w": 920, "h": 52, "seed": 2101, "stroke": "muted", "fill": "amber", "title": "KV pool occupancy", "label": "pressure rises as unique suffixes accumulate", "value": 0.55 },
+    { "type": "box", "id": "locked", "x": 120, "y": 320, "w": 480, "h": 220, "seed": 2111, "stroke": "emerald", "fill": "#0f3b24", "title": "Locked", "subtitle": "in-flight request  ·  keep", "titleFill": "emerald" },
+    { "type": "box", "id": "lru", "x": 680, "y": 320, "w": 480, "h": 220, "seed": 2121, "stroke": "amber", "title": "Unlocked leaf", "subtitle": "LRU candidate  ·  evict", "titleFill": "amber" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "pool", "at": 0.4, "duration": 0.6 },
+    { "type": "fade", "target": "pool", "at": 0.8, "duration": 0.3, "textsOnly": true },
+    { "type": "fill", "target": "pool", "at": 1.3, "duration": 1.4, "from": 0.55, "to": 0.92 },
+    { "type": "draw", "target": "locked", "at": 2.4, "duration": 0.6 },
+    { "type": "fade", "target": "locked", "at": 2.8, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "lru", "at": 3.1, "duration": 0.6 },
+    { "type": "fade", "target": "lru", "at": 3.5, "duration": 0.3, "textsOnly": true }
+  ]
+}

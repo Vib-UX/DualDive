@@ -1,0 +1,14 @@
+{
+  "id": "title",
+  "start": 0,
+  "end": 20,
+  "chapter": "hook",
+  "narration": "SGLang is a serving runtime built around reuse. This film explains RadixAttention: how a radix tree lets many requests share one KV cache prefix.",
+  "elements": [
+    { "type": "chapter", "id": "ch", "kicker": "CONCEPTUAL EXPLAINER", "title": "SGLang", "subtitle": "RadixAttention and KV-cache prefix sharing", "seed": 1001 }
+  ],
+  "animations": [
+    { "type": "fade", "target": "ch", "at": 0.2, "duration": 0.6, "textsOnly": true },
+    { "type": "draw", "target": "ch", "at": 0.7, "duration": 0.6 }
+  ]
+}

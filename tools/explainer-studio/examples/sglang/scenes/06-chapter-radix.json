@@ -1,0 +1,14 @@
+{
+  "id": "chapter-radix",
+  "start": 235,
+  "end": 255,
+  "chapter": "radix",
+  "narration": "RadixAttention is SGLang's answer: keep the KV cache in a radix tree keyed by token prefixes.",
+  "elements": [
+    { "type": "chapter", "id": "ch", "kicker": "CHAPTER 03", "title": "RadixAttention", "subtitle": "A radix tree over token prefixes", "seed": 1501 }
+  ],
+  "animations": [
+    { "type": "fade", "target": "ch", "at": 0.15, "duration": 0.5, "textsOnly": true },
+    { "type": "draw", "target": "ch", "at": 0.55, "duration": 0.5 }
+  ]
+}

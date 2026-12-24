@@ -1,0 +1,14 @@
+{
+  "id": "endcard",
+  "start": 735,
+  "end": 760,
+  "chapter": "close",
+  "narration": "SGLang RadixAttention: share the prefix, compute the tail.",
+  "elements": [
+    { "type": "endcard", "id": "end", "title": "SGLang", "subtitle": "RadixAttention  ·  share the prefix", "seed": 2501 }
+  ],
+  "animations": [
+    { "type": "fade", "target": "end", "at": 0.2, "duration": 0.5, "textsOnly": true },
+    { "type": "draw", "target": "end", "at": 0.6, "duration": 0.5 }
+  ]
+}

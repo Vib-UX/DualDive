@@ -1,0 +1,31 @@
+{
+  "id": "serving-problem",
+  "start": 65,
+  "end": 115,
+  "chapter": "kv",
+  "narration": "Autoregressive decoding writes a key and value tensor for every token. Those tensors are the KV cache. The expensive part is prefilling a long shared prefix.",
+  "elements": [
+    { "type": "text", "id": "hdr", "x": 640, "y": 62, "text": "Prefill writes the KV cache", "size": 38 },
+    { "type": "box", "id": "tok", "x": 80, "y": 180, "w": 280, "h": 140, "seed": 1201, "stroke": "cyan", "title": "Tokens", "subtitle": "prompt + history" },
+    { "type": "arrow", "id": "to-gpu", "points": [[360, 250], [430, 250], [500, 250]], "seed": 1211, "stroke": "ink", "label": "prefill", "labelY": 214 },
+    { "type": "box", "id": "gpu", "x": 500, "y": 170, "w": 280, "h": 160, "seed": 1221, "stroke": "amber", "fill": "#3a2a0c", "title": "GPU", "subtitle": "attention layers", "titleFill": "amber" },
+    { "type": "arrow", "id": "to-kv", "points": [[780, 250], [850, 250], [920, 250]], "seed": 1231, "stroke": "emerald", "label": "K, V", "labelY": 214, "labelFill": "emerald" },
+    { "type": "box", "id": "kv", "x": 920, "y": 180, "w": 280, "h": 140, "seed": 1241, "stroke": "emerald", "title": "KV cache", "subtitle": "one slot per token", "titleFill": "emerald" },
+    { "type": "code", "id": "shape", "x": 220, "y": 420, "w": 840, "h": 180, "seed": 1251, "language": "python", "tag": "cache layout", "code": "# per layer, per token\nK: [batch, heads, seq, dim]\nV: [batch, heads, seq, dim]\n# decode reuses K/V instead of recomputing the prefix" }
+  ],
+  "animations": [
+    { "type": "fade", "target": "hdr", "at": 0.1, "duration": 0.4 },
+    { "type": "draw", "target": "tok", "at": 0.4, "duration": 0.6 },
+    { "type": "fade", "target": "tok", "at": 0.8, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "to-gpu", "at": 1.1, "duration": 0.5 },
+    { "type": "fade", "target": "to-gpu", "at": 1.4, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "gpu", "at": 1.6, "duration": 0.6 },
+    { "type": "fade", "target": "gpu", "at": 2.0, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "to-kv", "at": 2.3, "duration": 0.5 },
+    { "type": "fade", "target": "to-kv", "at": 2.6, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "kv", "at": 2.8, "duration": 0.6 },
+    { "type": "fade", "target": "kv", "at": 3.2, "duration": 0.3, "textsOnly": true },
+    { "type": "draw", "target": "shape", "at": 3.6, "duration": 0.6 },
+    { "type": "fade", "target": "shape", "at": 4.1, "duration": 0.4, "textsOnly": true }
+  ]
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explainer Studio</title>
+<style>
+  @font-face { font-family: "Virgil"; src: url("../assets/Virgil.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+  @font-face { font-family: "Caveat"; src: url("../assets/Caveat.ttf") format("truetype"); font-weight: 100 900; }
+  @font-face { font-family: "JBMono"; src: url("../assets/JetBrainsMono.ttf") format("truetype"); font-weight: 100 900; }
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #0A0A0A; }
+  svg { display: block; }
+  .hand { font-family: "Virgil", "Caveat", cursive; }
+  .mono { font-family: "JBMono", "JetBrains Mono", monospace; }
+</style>
+<script src="../assets/rough.js"></script>
+<script src="../assets/gsap.min.js"></script>
+<script src="../assets/MotionPathPlugin.min.js"></script>
+<script src="highlight.js"></script>
+</head>
+<body>
+<svg id="stage" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="glow" x="-200%" y="-200%" width="500%" height="500%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect id="bg" width="1280" height="720" fill="#0A0A0A"/>
+  <g id="root"></g>
+</svg>
+<script src="engine.js"></script>
+</body>
+</html>
